@@ -133,13 +133,23 @@ async function undoOrder(order: string) {
   return { success: true, order, lines: rows.length };
 }
 
-async function runSync() {
+// Dec 1 2026 (Bench: "bukas try natin, ang flowers na na-input sa Odoo mabawas sa system inventory natin"), main Odoo:
+//  - settings pos_configs = the POS ids of ONE branch (e.g. Moda Mall's POS) -> only that POS's sales are read (main Odoo has every branch)
+//  - settings kinds = 'flower' -> only flowers are taken out; chocolates are logged as skipped (still on Calc)
+//  - runSync({ dry: true, since }) = PREVIEW: shows what WOULD be taken out, writes nothing anywhere
+async function runSync(opts: { dry?: boolean; since?: string } = {}) {
+  const dry = !!opts.dry;
   const st: Record<string, string> = {}; (await sbGetJ('odoo_sync_settings?select=key,value')).forEach((r: any) => { st[r.key] = r.value; });
-  if ((st.auto_deduct || 'off') !== 'on') return { success: true, skipped: 'auto-deduct is off' };
-  const branch = st.branch || 'ModaMall', start = st.start_at || '2100-01-01 00:00:00';
+  if (!dry && (st.auto_deduct || 'off') !== 'on') return { success: true, skipped: 'auto-deduct is off' };
+  const branch = st.branch || 'ModaMall', start = opts.since || st.start_at || '2100-01-01 00:00:00';
+  const flowersOnly = (st.kinds || 'all') === 'flower';
+  const cfg = String(st.pos_configs || '').split(',').map(x => Number(x)).filter(x => x > 0);
+  const plan: any[] = [];
   const id0 = (v: any) => Array.isArray(v) ? v[0] : v, nm1 = (v: any) => Array.isArray(v) ? String(v[1] || '') : '';
-  const orders = await odoo('pos.order', 'search_read', { domain: [['date_order', '>=', start], ['state', 'in', ['paid', 'done', 'invoiced']]], fields: ['name', 'date_order'], order: 'date_order asc', limit: 200 });
-  if (!orders.length) return { success: true, done: 0 };
+  const dom: any[] = [['date_order', '>=', start], ['state', 'in', ['paid', 'done', 'invoiced']]];
+  if (cfg.length) dom.push(['config_id', 'in', cfg]);
+  const orders = await odoo('pos.order', 'search_read', { domain: dom, fields: ['name', 'date_order', 'config_id'], order: 'date_order asc', limit: 200 });
+  if (!orders.length) return { success: true, done: 0, dry, plan, branch, flowersOnly, posConfigs: cfg };
   const oById: Record<number, any> = {}; orders.forEach((o: any) => { oById[o.id] = o; });
   const lines = await odoo('pos.order.line', 'search_read', { domain: [['order_id', 'in', orders.map((o: any) => o.id)]], fields: ['order_id', 'product_id', 'qty'], limit: 5000 });
   const seen = new Set<number>((await sbGetJ(`odoo_sync_lines?select=odoo_line_id&odoo_line_id=in.(${lines.map((l: any) => l.id).join(',') || 0})`)).map((r: any) => Number(r.odoo_line_id)));
@@ -224,6 +234,16 @@ async function runSync() {
     const orderName = o ? o.name : '?', when = o ? new Date(o.date_order.replace(' ', 'T') + 'Z') : new Date();
     if (orderName !== lastOrder) { releaseNo = ''; lastOrder = orderName; }   // one release no. per Odoo order
     const day = new Date(when.getTime() + 3 * 3600000).toISOString().slice(0, 10);
+    if (dry) {   // preview: what would happen to this line, nothing is written
+      const px0 = P[pid] || {}, made0 = [px0.barcode, px0.default_code].map((c: any) => String(c || '').trim()).find((c: string) => /^(REL|DISP)-/i.test(c));
+      const bom0 = bomOf['p' + pid] || bomOf['t' + tmplOf[pid]];
+      const parts0 = bom0 ? (linesOf[bom0.id] || []).map((bl: any) => ({ inf: infoOf(id0(bl.product_id)), q: q / (Number(bom0.product_qty) || 1) * Number(bl.product_qty || 0), uom: nm1(bl.product_uom_id) })) : [{ inf, q, uom: inf.uom }];
+      plan.push({ order: orderName, pos: o ? nm1(o.config_id) : '', at: when.toISOString(), odoo: inf.name, qty: r3(q),
+        take: made0 ? [] : parts0.map((pt: any) => pt.inf.kind === 'flower' ? { kind: 'flower', item: pt.inf.ours, stems: r3(amount(pt.inf, pt.q, pt.uom || pt.inf.uom).stems) }
+          : pt.inf.kind === 'chocolate' ? (flowersOnly ? { kind: 'skip', item: pt.inf.ours, why: 'chocolate (flowers only for now)' } : { kind: 'chocolate', item: pt.inf.ours, ...amount(pt.inf, pt.q, pt.uom || pt.inf.uom) })
+          : { kind: 'not ours', item: pt.inf.name }), note: made0 ? 'already released (' + made0 + ')' : '' });
+      continue;
+    }
     // claim the line first (unique) so two runs never deduct it twice
     try { await sbPostJ('odoo_sync_lines', [{ odoo_line_id: l.id, odoo_order: orderName, order_date: when.toISOString(), product: inf.name, qty: q, status: 'processing' }], 'return=minimal'); }
     catch (_) { continue; }
@@ -235,6 +255,7 @@ async function runSync() {
     const det: any[] = []; let note = '';
     try {
       for (const pt of parts) {
+        if (pt.inf.kind === 'chocolate' && flowersOnly) { det.push({ kind: 'other', item: pt.inf.ours, qty: r3(pt.q), note: 'chocolate skipped (flowers only)' }); continue; }
         if (pt.inf.kind === 'chocolate') {
           const a = amount(pt.inf, pt.q, pt.uom || pt.inf.uom); const res = await takeChocolate(pt.inf.ours, a, orderName, day);
           det.push({ kind: 'chocolate', item: pt.inf.ours, grams: a.grams == null ? null : r3(a.grams), pcs: a.pcs == null ? null : r3(a.pcs), taken: res.taken });
@@ -254,7 +275,7 @@ async function runSync() {
       await sbPatchJ('odoo_sync_lines', `odoo_line_id=eq.${l.id}`, { status: 'error', details: det, note: String((e as Error).message || e).slice(0, 300) }).catch(() => {});
     }
   }
-  return { success: true, done, other, errors };
+  return { success: true, done, other, errors, branch, flowersOnly, posConfigs: cfg };
 }
 
 
@@ -414,6 +435,25 @@ Deno.serve(async (req) => {
       return json({ success: true, redo });
     }
     if (p.action === 'syncUndo') return json(await undoOrder(String(p.order || '')));
+    if (p.action === 'posConfigs') {   // read-only: the POS shops in Odoo (to pick Moda Mall's)
+      const rows = await odoo('pos.config', 'search_read', { domain: [], fields: ['name', 'active'], limit: 100 });
+      const st: Record<string, string> = {}; (await sbGetJ('odoo_sync_settings?select=key,value')).forEach((r: any) => { st[r.key] = r.value; });
+      return json({ success: true, pos: rows.map((r: any) => ({ id: r.id, name: r.name, active: r.active })), settings: { branch: st.branch || 'ModaMall', pos_configs: st.pos_configs || '', kinds: st.kinds || 'all', start_at: st.start_at || '', auto_deduct: st.auto_deduct || 'off' } });
+    }
+    if (p.action === 'preview') {     // read-only on BOTH sides: what auto-deduct WOULD take out since p.since (default: today 00:00 Bahrain)
+      const since = /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?$/.test(String(p.since || '')) ? String(p.since) : new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10) + ' 00:00:00';
+      const sinceUtc = since.length === 10 ? since + ' 00:00:00' : since;   // Odoo stores UTC; the caller sends UTC
+      return json(await runSync({ dry: true, since: sinceUtc }));
+    }
+    if (p.action === 'syncConfig') {  // Admin: which POS + flowers-only + start time (does NOT turn deducting on)
+      const rows: any[] = [], now = new Date().toISOString();
+      if (p.pos_configs != null) rows.push({ key: 'pos_configs', value: String(p.pos_configs).split(',').map(x => String(Number(x) || '')).filter(Boolean).join(','), updated_at: now });
+      if (p.kinds != null) rows.push({ key: 'kinds', value: p.kinds === 'flower' ? 'flower' : 'all', updated_at: now });
+      if (p.branch != null && ['ModaMall', 'Hamala', 'Galali'].includes(String(p.branch))) rows.push({ key: 'branch', value: String(p.branch), updated_at: now });
+      if (p.start_at != null && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(String(p.start_at))) rows.push({ key: 'start_at', value: String(p.start_at), updated_at: now });
+      if (rows.length) await fetch(`${SB_URL}/rest/v1/odoo_sync_settings?on_conflict=key`, { method: 'POST', headers: { ...SBH(), Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows) });
+      return json({ success: true, saved: rows.map(r => r.key) });
+    }
     if (p.action === 'syncSet') {   // turn auto-deduct on/off
       const v = String(p.value) === 'on' ? 'on' : 'off', key = p.key2 === 'push_stock' ? 'push_stock' : 'auto_deduct';
       await fetch(`${SB_URL}/rest/v1/odoo_sync_settings?on_conflict=key`, { method: 'POST', headers: { ...SBH(), Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ key, value: v, updated_at: new Date().toISOString() }]) });
