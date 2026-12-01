@@ -1485,7 +1485,10 @@ document.getElementById('slAddBtn').addEventListener('click', ()=>{
   const l = slFormLine();
   if(l.amount <= 0){ msg.textContent='Enter an amount first (Cash, Card, MyFatoorah, Fawri+/Benefit or Credit).'; msg.className='msg error'; return; }
   if(SL.drEdit > -1){ SL.draft[SL.drEdit] = l; slDrEditEnd(); slClearLine(); slDraftRender(); msg.textContent = 'Line updated ✓'; msg.className = 'msg success'; return; }
-  if(l.ref && SL.draft.some(x=>x.ref && x.ref.toLowerCase()===l.ref.toLowerCase())){ msg.textContent='That invoice no. is already in the list.'; msg.className='msg error'; return; }
+  // Dec 1 2026 (Bench: "pag same name ayaw na ilagay"): staff also type a customer name here (Walkin, emirates…) and the same
+  // name can come many times a day -> a same name is fine. Only the SAME name + SAME amounts asks first (maybe a double tap).
+  const twin = l.ref && SL.draft.find(x=>x.ref && x.ref.toLowerCase()===l.ref.toLowerCase() && Math.abs(x.amount-l.amount)<0.0005 && x.cash===l.cash && x.card===l.card && x.myfatoorah===l.myfatoorah && x.benefit===l.benefit && x.credit===l.credit);
+  if(twin && !confirm('"' + l.ref + '" with the same amount (' + l.amount.toFixed(3) + ' BD) is already in the list.\n\nAdd it again?')) return;
   SL.draft.push(l); slClearLine(); slDraftRender();
   document.getElementById('slCash').focus();
 });
