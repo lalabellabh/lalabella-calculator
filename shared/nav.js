@@ -31,9 +31,9 @@
 (function () {
   const selfScript = document.currentScript;
   // Wallpaper / see-through boxes / glassy style / icon shape (⚙️ Settings → Look & feel). See shared/appearance.js.
-  if (!window.LBLook && !document.querySelector('script[src="shared/appearance.js"]')) {
+  if (!window.LBLook && !document.querySelector('script[src^="shared/appearance.js"]')) {
     const ap = document.createElement('script');
-    ap.src = 'shared/appearance.js';
+    ap.src = 'shared/appearance.js?v=2';
     ap.onload = () => { try { if (document.getElementById('lbsetBody')) drawSettings(); } catch (e) {} };
     (document.head || document.documentElement).appendChild(ap);
   }

@@ -52,15 +52,61 @@ async function sbDelete(table: string, query: string) {
   return text ? JSON.parse(text) : [];
 }
 
-async function isValidSession(token: string) {
+async function sessionUser(token: string) {
   const t = String(token || '').trim();
-  if (!t) return false;
-  const rows = await sbGet('users', `select=id,status,token_created&limit=1&token=eq.${encodeURIComponent(t)}`);
+  if (!t) return null;
+  const rows = await sbGet('users', `select=id,username,full_name,role,branch,status,token_created&limit=1&token=eq.${encodeURIComponent(t)}`);
   const u = rows && rows[0];
-  if (!u) return false;
-  if (String(u.status || 'Active') === 'Inactive') return false;
+  if (!u) return null;
+  if (String(u.status || 'Active') === 'Inactive') return null;
   const created = u.token_created ? new Date(u.token_created).getTime() : 0;
-  return !!created && Date.now() - created <= SESSION_MAX_AGE_MS;
+  return created && Date.now() - created <= SESSION_MAX_AGE_MS ? u : null;
+}
+
+// ---- Card print log (Dec 1 2026, Bench: "log ng nagawang card, pwedeng i-reprint at i-edit") ----
+// table card_print_log: every Print Card saves the whole card (text, size, font, pictures) so it can be printed again or
+// opened for editing. Printing an opened card again updates that same entry (prints + 1) instead of adding a new one.
+const MAX_CARD_BYTES = 1_800_000;   // pictures are data URLs: a very big card keeps its text but drops the pictures
+function cardRow(r: any, full = false) {
+  const o: any = { id: r.id, at: r.created_at, by: r.by_name || '', branch: r.branch || '', preview: r.preview || '', size: r.card_size || '', prints: r.prints || 1, lastPrinted: r.last_printed_at, edited: r.edited_at || null };
+  if (full) o.data = r.data;
+  return o;
+}
+async function cardLog(action: string, p: any, u: any) {
+  const who = String(u.full_name || u.username || '').slice(0, 60), admin = String(u.role || '').toLowerCase() === 'admin';
+  if (action === 'logCardPrint') {
+    let data: any; try { data = JSON.parse(p.data || '{}'); } catch { return { success: false, error: 'Bad card data.' }; }
+    let dropped = false;
+    if (JSON.stringify(data).length > MAX_CARD_BYTES) { data.images = []; dropped = true; }
+    const preview = String(p.preview || '').replace(/\s+/g, ' ').trim().slice(0, 200), size = String(p.size || '').slice(0, 40);
+    const id = Number(p.id) || 0, now = new Date().toISOString();
+    if (id) {
+      const old = (await sbGet('card_print_log', `select=id,prints&id=eq.${id}&deleted_at=is.null`))[0];
+      if (old) {
+        const r = await sbPatch('card_print_log', `id=eq.${id}`, { data, preview, card_size: size, prints: (old.prints || 1) + 1, last_printed_at: now, edited_at: p.edited === '1' ? now : undefined });
+        return { success: true, id, prints: r[0] && r[0].prints, dropped };
+      }
+    }
+    const ins = await sbPost('card_print_log', [{ by_name: who, branch: String(p.branch || u.branch || '').slice(0, 40) || null, preview, card_size: size, data }]);
+    return { success: true, id: ins[0].id, prints: 1, dropped };
+  }
+  if (action === 'listCardPrints') {
+    const lim = Math.min(300, Math.max(1, Number(p.limit) || 120));
+    const rows = await sbGet('card_print_log', `select=id,created_at,by_name,branch,preview,card_size,prints,last_printed_at,edited_at&deleted_at=is.null&order=last_printed_at.desc&limit=${lim}`);
+    return { success: true, rows: rows.map((r: any) => cardRow(r)), admin };
+  }
+  if (action === 'getCardPrint') {
+    const r = (await sbGet('card_print_log', `select=*&id=eq.${Number(p.id) || 0}&deleted_at=is.null`))[0];
+    return r ? { success: true, row: cardRow(r, true) } : { success: false, error: 'This card is gone. Refresh the log.' };
+  }
+  if (action === 'deleteCardPrint') {
+    const r = (await sbGet('card_print_log', `select=id,by_name,created_at&id=eq.${Number(p.id) || 0}&deleted_at=is.null`))[0];
+    if (!r) return { success: false, error: 'Already removed.' };
+    if (!admin && !(r.by_name === who && Date.now() - new Date(r.created_at).getTime() < 24 * 3600000)) return { success: false, error: 'Only an Admin can remove it (or the one who printed it, within 24 hours).' };
+    await sbPatch('card_print_log', `id=eq.${r.id}`, { deleted_at: new Date().toISOString(), deleted_by: who });   // kept, only hidden
+    return { success: true };
+  }
+  return null;
 }
 
 function mapNoteRow(row: any) {
@@ -80,7 +126,9 @@ Deno.serve(async (req) => {
   try {
     const p = await readParams(req);
     const action = p.action || '';
-    if (!(await isValidSession(p.token))) return json({ success: false, error: 'Unauthorized. Please log in again.' });
+    const user = await sessionUser(p.token);
+    if (!user) return json({ success: false, error: 'Unauthorized. Please log in again.' });
+    if (/^(logCardPrint|listCardPrints|getCardPrint|deleteCardPrint)$/.test(action)) return json(await cardLog(action, p, user));
 
     if (action === 'getNotes') {
       const rows = await sbGet('notes', 'select=id,title,message,created_at,edited_at&order=id.asc');

@@ -395,6 +395,11 @@
     var a = top.a;
     return { r: top.r * a + base.r * (1 - a), g: top.g * a + base.g * (1 - a), b: top.b * a + base.b * (1 - a), a: 1 };
   }
+  var KEEP = null;
+  function keepSel() {
+    if (KEEP === null) { KEEP = ''; try { var m = document.querySelector('meta[name="lb-theme-keep"]'), v = m && (m.getAttribute('content') || '').trim(); if (v) { document.querySelector(v); KEEP = ',' + v; } } catch (e) { KEEP = ''; } }
+    return KEEP;
+  }
   function textRestore() {
     txtList.forEach(function (it) {
       var el = it.el;
@@ -461,7 +466,9 @@
         if (!el || seen.has(el) || !/\S/.test(node.nodeValue)) continue;
         seen.add(el);
         if (/^(SCRIPT|STYLE|NOSCRIPT|OPTION|TEXTAREA|SELECT|INPUT|SVG|TITLE|TEXT|TSPAN)$/i.test(el.tagName)) continue;
-        if (el.closest(SKIP_SEL + ',[data-lb-text-skip]')) continue;
+        // Dec 1 2026 (Bench: "di ko magamit ang pagpalit ng kulay" in Card Print): text the user is writing / colouring
+        // (contenteditable, the card itself = the page's lb-theme-keep areas) keeps the colour they picked
+        if (el.closest(SKIP_SEL + ',[data-lb-text-skip],[contenteditable=""],[contenteditable="true"]' + keepSel())) continue;
         var r = el.getBoundingClientRect();
         if (r.width < 4 || r.height < 4 || r.bottom < 0 || r.top > vh || r.right < 0 || r.left > vw) continue;
         var cs = getComputedStyle(el);
