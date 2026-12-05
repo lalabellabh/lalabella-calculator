@@ -1222,7 +1222,7 @@ document.getElementById('ccPrintBtn').addEventListener('click', async () => {
     const st = c.sentToQalali ? 'Sent' + (c.sentDate ? ' ' + fmtDate(c.sentDate) : '') : '';
     return `<tr><td style="white-space:nowrap">${fmtDate(d)}</td><td>${esc(c.branch)}</td><td>${esc(c.countedBy || '—')}</td><td style="text-align:right;white-space:nowrap">${fmtBD(c.amount)}</td>` +
       `<td style="text-align:right;white-space:nowrap">${change == null ? '—' : (change > 0 ? '+' : change < 0 ? '−' : '') + fmtBD(Math.abs(change))}</td><td style="font-size:11px">${pc || (change ? '<i>no petty cash entry</i>' : '')}</td>` +
-      `<td style="text-align:right;white-space:nowrap;${gap && Math.abs(gap) > 0.05 ? 'color:#c5483a;font-weight:700' : ''}">${gap == null ? '' : Math.abs(gap) <= 0.05 ? '✓' : (gap > 0 ? '+' : '−') + fmtBD(Math.abs(gap))}</td><td>${esc(st)}</td></tr>`;
+      `<td style="text-align:right;white-space:nowrap;${gap && Math.abs(gap) > 0.05 ? 'color:#c5483a;font-weight:700' : ''}">${gap == null ? '' : Math.abs(gap) <= 0.05 ? '✓' : (gap > 0 ? '+' : '−') + fmtBD(Math.abs(gap))}</td><td>${esc(st)}</td></tr>` + cchMoney(c);
   }).join('');
   const last = {}; counts.forEach(c => { last[c.branch] = c; });
   const M = window.lastPettyCashMeta || {};
@@ -1353,6 +1353,17 @@ async function deleteCashCount(id, wasSent){
   }catch(e){
     alert('Connection error.');
   }
+}
+
+// Dec 5 2026 (Bench: "pag bilang ng pera per day para mas kita ung pag bibilang"): under each day in the Cash Count History,
+// the money that was counted that day — each note/coin × pieces = BD, foreign money as typed.
+function cchMoney(c){
+  const bd = (c.breakdown || []).filter(b => Number(b.count) > 0).slice().sort((x, y) => Number(y.value) - Number(x.value));
+  const sum = Math.round(bd.reduce((t, b) => t + Number(b.value) * Number(b.count), 0) * 1000) / 1000;
+  const cells = bd.map(b => /=|@/.test(b.label) ? '<span style="white-space:nowrap">' + (/=/.test(b.label) ? esc(b.label) : esc(b.label.replace(/ @ .*$/, '')) + ' = ' + fmtBD(b.value)) + '</span>'
+    : '<span style="white-space:nowrap">' + esc(b.label) + ' × ' + b.count + ' = ' + fmtBD(Number(b.value) * Number(b.count)) + '</span>').join(' &nbsp;·&nbsp; ');
+  const off = bd.length && Math.abs(sum - Number(c.amount)) > 0.0005 ? ' <b style="color:#c5483a;white-space:nowrap">(adds up to ' + fmtBD(sum) + ')</b>' : '';
+  return `<tr style="border-bottom:1px solid #bbb;"><td></td><td colspan="7" style="font-size:10.5px;color:#444;padding-top:0;">${bd.length ? '<b>Counted:</b> ' + cells + off : '<i>Only the total was typed — no notes/coins breakdown.</i>'}</td></tr>`;
 }
 
 /* ---------- Edit a cash count (Admin): date, counted by, money breakdown, foreign money, photo ---------- */
