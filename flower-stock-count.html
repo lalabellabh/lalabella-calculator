@@ -808,9 +808,17 @@
     const show = hasBeenEdited && (upd || anyEntry) && !isReadOnlyView && document.getElementById('saveCard').style.display !== 'none';
     document.getElementById('updBarTxt').textContent = upd ? '✏️ You changed the saved count. Tap Update to save it.' : '✏️ Not saved yet.';
     document.getElementById('updBarBtn').textContent = label;
-    bar.style.display = show ? 'flex' : 'none';
-    document.body.style.paddingBottom = show ? '70px' : '';
+    // Dec 5 2026 (Bench: "natatakpan ung baba, andami ng save button"): the bar only shows when the real Save button is
+    // off screen (phone, scrolled down the list). On a PC the Save card is beside the list, so no extra bar.
+    const vis = saveBtnSeen && saveBtnSeen.on;
+    bar.style.display = show && !vis ? 'flex' : 'none';
+    document.body.style.paddingBottom = show && !vis ? '70px' : '';
   }
+  var saveBtnSeen = { on: false };   // var: paintUpdBar may run before this line
+  try{
+    new IntersectionObserver(es => { es.forEach(e => { saveBtnSeen.on = e.isIntersecting; }); paintUpdBar(); }, { threshold: 0.6 })
+      .observe(document.getElementById('saveBtn'));
+  }catch(e){}
   document.addEventListener('input', () => setTimeout(paintUpdBar, 0));
 
   document.getElementById('addMissingBtn').addEventListener('click', ()=>{
