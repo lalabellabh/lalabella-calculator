@@ -301,6 +301,7 @@
           <div id="cbDrop" style="position:relative;">
             <button type="button" id="cbBtn" style="width:100%;text-align:left;padding:10px 11px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:14px;background:var(--glass-strong,#fff);color:var(--ink);cursor:pointer;display:flex;justify-content:space-between;gap:8px;"><span id="cbBtnTxt" style="color:var(--ink-dim)">Pick who counted…</span><span>▾</span></button>
             <div id="cbPanel" style="display:none;position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:70;background:#fff;color:#222;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.18);padding:8px;max-height:300px;overflow:auto;">
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:2px 4px 6px;border-bottom:1px solid #eee;margin-bottom:4px;"><b style="font-size:13px;color:#555;">Who counted?</b><button type="button" id="cbX" title="Cancel" style="border:0;background:#f3e1e6;color:#c5483a;width:30px;height:30px;border-radius:50%;font-size:16px;font-weight:800;cursor:pointer;line-height:1;">✕</button></div>
               <div id="cbList"></div>
               <div style="display:flex;gap:6px;margin-top:6px;border-top:1px solid #eee;padding-top:8px;"><input type="text" id="cbOther" placeholder="Other name…" style="flex:1;min-width:0;padding:8px 9px;border:1px solid #ddd;border-radius:8px;font-size:13px;"><button type="button" id="cbOtherAdd" style="border:0;border-radius:8px;padding:8px 12px;font-weight:700;background:#2f7a4f;color:#fff;cursor:pointer;">Add</button></div>
               <button type="button" id="cbDone" style="width:100%;margin-top:8px;border:0;border-radius:8px;padding:9px;font-weight:800;background:#e0457f;color:#fff;cursor:pointer;">Done</button>
@@ -810,7 +811,9 @@
   function countedByVal(){ return cbPicked.join(' & '); }
   function setCountedBy(v){ cbPicked = String(v || '').split(' & ').map(x => x.trim()).filter(Boolean); cbSetNames(cbPicked); }
   function esc2(v){ return String(v).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]); }
-  document.getElementById('cbBtn').addEventListener('click', () => { const pn = document.getElementById('cbPanel'); pn.style.display = pn.style.display === 'none' ? 'block' : 'none'; });
+  let cbBefore = null;   // ✕ = cancel: put back the names picked before the list was opened
+  document.getElementById('cbBtn').addEventListener('click', () => { const pn = document.getElementById('cbPanel'), open = pn.style.display === 'none'; if(open) cbBefore = cbPicked.slice(); pn.style.display = open ? 'block' : 'none'; });
+  document.getElementById('cbX').addEventListener('click', () => { if(cbBefore) cbPicked = cbBefore.slice(); document.getElementById('cbOther').value = ''; cbPaint(); document.getElementById('cbPanel').style.display = 'none'; });
   document.getElementById('cbDone').addEventListener('click', () => { document.getElementById('cbPanel').style.display = 'none'; });
   document.addEventListener('click', e => { if(!e.target.closest('#cbDrop')) document.getElementById('cbPanel').style.display = 'none'; });
   document.getElementById('cbList').addEventListener('change', e => {
