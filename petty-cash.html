@@ -426,7 +426,7 @@
     </div>
 
     <div class="card">
-      <h2>📋 History</h2>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><h2 style="margin:0">📋 History</h2><button class="print-btn" id="ccPrintBtn" type="button" data-no-excel>🖨️ Print history</button></div>
       <div id="ccHistory"><div class="empty">Loading…</div></div>
     </div>
     </div>
@@ -1175,6 +1175,46 @@ document.getElementById('pcSaveBtn').addEventListener('click', async ()=>{
 });
 
 /* ---------- CASH ---------- */
+// Dec 5 2026 (Bench: "mag-add ka ng print history para sa Cash, para dalawa — kung hindi makapag-invoice sa Sales,
+// may log pa rin sa Petty Cash at Cash counting"): every count, how much it went down / up from the count before, and the
+// petty cash entries written between the two counts (so a drop without an entry shows at once).
+document.getElementById('ccPrintBtn').addEventListener('click', async () => {
+  let counts = (window.lastCashCounts || []).slice();
+  if(!counts.length){ alert('No counts to print yet.'); return; }
+  const branch = document.getElementById('branchSelect').value;
+  if(!(window.lastPettyCashTxns || []).length){ try{ await loadPettyCash(); }catch(e){} }
+  const tx = window.lastPettyCashTxns || [];
+  counts.sort((a, b) => String(a.date).localeCompare(String(b.date)) || (a.id - b.id));
+  const byBr = {};
+  const rows = counts.map(c => {
+    const prev = byBr[c.branch]; byBr[c.branch] = c;
+    const d = String(c.date).slice(0, 10), pd = prev ? String(prev.date).slice(0, 10) : '';
+    const change = prev ? Math.round((c.amount - prev.amount) * 1000) / 1000 : null;
+    const between = prev ? tx.filter(t => t.branch === c.branch && String(t.date).slice(0, 10) > pd && String(t.date).slice(0, 10) <= d) : [];
+    const exp = between.filter(t => t.type !== 'topup').reduce((x, t) => x + Number(t.amount || 0), 0), top = between.filter(t => t.type === 'topup').reduce((x, t) => x + Number(t.amount || 0), 0);
+    const expected = change == null ? null : Math.round((top - exp) * 1000) / 1000, gap = change == null ? null : Math.round((change - expected) * 1000) / 1000;
+    const pc = between.map(t => (t.type === 'topup' ? '+' : '−') + fmtBD(t.amount) + ' ' + esc(t.purpose || '')).join('<br>');
+    const st = c.sentToQalali ? 'Sent' + (c.sentDate ? ' ' + fmtDate(c.sentDate) : '') : '';
+    return `<tr><td>${fmtDate(d)}</td><td>${esc(c.branch)}</td><td>${esc(c.countedBy || '—')}</td><td style="text-align:right">${fmtBD(c.amount)}</td>` +
+      `<td style="text-align:right">${change == null ? '—' : (change > 0 ? '+' : change < 0 ? '−' : '') + fmtBD(Math.abs(change))}</td><td style="font-size:11px">${pc || (change ? '<i>no petty cash entry</i>' : '')}</td>` +
+      `<td style="text-align:right;${gap && Math.abs(gap) > 0.05 ? 'color:#c5483a;font-weight:700' : ''}">${gap == null ? '' : Math.abs(gap) <= 0.05 ? '✓' : (gap > 0 ? '+' : '−') + fmtBD(Math.abs(gap))}</td><td>${esc(st)}</td></tr>`;
+  }).join('');
+  const last = {}; counts.forEach(c => { last[c.branch] = c; });
+  const M = window.lastPettyCashMeta || {};
+  document.getElementById('printArea').innerHTML = `
+    <h2 style="font-family:'Fraunces',serif;">Lalabella — Cash Count History</h2>
+    <p>${esc(branch)} · ${fmtDate(String(counts[0].date).slice(0, 10))} – ${fmtDate(String(counts[counts.length - 1].date).slice(0, 10))} · ${counts.length} counts</p>
+    <table style="width:100%;border-collapse:collapse;font-size:12px;">
+      <thead><tr style="border-bottom:2px solid #000;"><th style="text-align:left">Date</th><th style="text-align:left">Branch</th><th style="text-align:left">Counted by</th><th style="text-align:right">Counted</th><th style="text-align:right">Change</th><th style="text-align:left">Petty cash entries since the count before</th><th style="text-align:right">Check</th><th style="text-align:left">Qalali</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div style="text-align:right;margin-top:10px;font-size:13px;line-height:1.7;border-top:2px solid #000;padding-top:8px;">
+      ${Object.keys(last).map(b => `${esc(b)} — last count ${fmtDate(String(last[b].date).slice(0, 10))}: <b>${fmtBD(last[b].amount)}</b>`).join('<br>')}
+      ${branch !== 'All' && M.balance != null ? `<br>Petty cash balance in the system now: <b>${fmtBD(M.balance)}</b>` : ''}
+    </div>
+    <p style="font-size:11px;color:#666;margin-top:12px;">Check ✓ = the drop matches the petty cash entries (±0.050). A red amount = money went down or up with no matching entry. Printed ${fmtDate(new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10))}</p>`;
+  setTimeout(() => window.print(), 60);
+});
 async function loadCashCounts(){
   const branch = document.getElementById('branchSelect').value;
   const hist = document.getElementById('ccHistory');
