@@ -1238,8 +1238,12 @@ document.getElementById('ccPrintBtn').addEventListener('click', async () => {
       ${Object.keys(last).map(b => `${esc(b)} — last count ${fmtDate(String(last[b].date).slice(0, 10))}: <b>${fmtBD(last[b].amount)}</b>`).join('<br>')}
       ${branch !== 'All' && M.balance != null ? `<br>Petty cash balance in the system now: <b>${fmtBD(M.balance)}</b>` : ''}
     </div>
-    <p style="font-size:11px;color:#666;margin-top:12px;">Check ✓ = the drop matches the petty cash entries (±0.050). A red amount = money went down or up with no matching entry. Printed ${fmtDate(new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10))}</p>`;
-  setTimeout(() => lbOut('Cash-Count-History-' + branch), 60);
+    <p style="font-size:11px;color:#666;margin-top:12px;">Check ✓ = the drop matches the petty cash entries (±0.050). A red amount = money went down or up with no matching entry. Printed ${fmtDate(new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10))}</p>` +
+    // Dec 5 2026 (Bench: "pati ung picture ng pera nung nag start ako … proof na ayun lang ung nahawakan ko") — every count photo, by day
+    (counts.some(c => c.photoUrl) ? `<div style="page-break-before:always;"><h3 style="font-family:'Fraunces',serif;margin:0 0 8px;">Photos of the money counted</h3><div style="display:flex;flex-wrap:wrap;gap:12px;">` +
+      counts.filter(c => c.photoUrl).map(c => `<div style="width:46%;break-inside:avoid;font-size:11.5px;"><img src="${esc(c.photoUrl)}" style="width:100%;max-height:330px;object-fit:contain;border:1px solid #bbb;"><div style="margin-top:3px;"><b>${fmtDate(String(c.date).slice(0, 10))}</b> · ${esc(c.branch)} · counted <b>${fmtBD(c.amount)}</b> by ${esc(c.countedBy || '—')}</div></div>`).join('') +
+      `</div></div>` : '');
+  setTimeout(() => lbOut('Cash-Count-History-' + branch), counts.some(c => c.photoUrl) ? 900 : 60);
 });
 // Dec 5 2026 (Bench: "nalito ako sa pag-count sa petty cash, wala akong proof of evidence"): 🖨️ / 📄 on each count =
 // a one-page PROOF: what was counted (coins/notes + photo), the count before, the petty cash entries in between (with
