@@ -563,8 +563,8 @@ applyRoleView();
   function m(){ a.setAttribute('data-mode', (window.LBTheme&&LBTheme.isDark&&LBTheme.isDark())?'dark':'light'); }
   window.addEventListener('lb:theme-changed', m); m(); setTimeout(m,300); })();
 window.addEventListener('lb:user-changed', applyRoleView);
-function fmtBD(n){ return Number(n).toFixed(3) + ' BD'; }
-function fmtDate(d){ return new Date(d).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}); }
+function fmtBD(n){ return Number(n).toFixed(3) + '\u00a0BD'; }   // nbsp: number and BD never split
+function fmtDate(d){ return new Date(d).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}).replace(/ /g,'\u00a0'); }   // date stays on one line
 
 document.querySelectorAll('.tab-btn').forEach(btn=>{
   btn.addEventListener('click', ()=>{
@@ -821,7 +821,7 @@ document.getElementById('pcPrintBtn').addEventListener('click',()=>{
         .forEach(t=>{ run=Math.round((run+(t.type==='topup'?1:-1)*Number(t.amount||0))*1000)/1000; balOf[t.id]=run; }); } }
   const showBal=Object.keys(balOf).length>0;
   asc.sort((a,b)=>String(a.date).localeCompare(String(b.date))||(Number(a.id)-Number(b.id)));
-  const rows=asc.map(t=>`<tr><td>${fmtDate(t.date)}</td><td>${esc(t.branch)}</td><td>${esc(t.purpose)}${carText(t)?'<br><small>'+esc(carText(t))+'</small>':''}${receiptText(t)?'<br><small>'+esc(receiptText(t))+'</small>':''}</td><td>${t.type==='topup'?'Top-up':'Expense'}</td><td>${esc(t.enteredBy)||'—'}</td><td style="text-align:right;">${t.type==='topup'?'+':'−'}${fmtBD(t.amount)}</td><td style="text-align:center;">${t.photoUrl?'<img src="'+esc(t.photoUrl)+'" style="max-height:46px;max-width:70px;border:1px solid #bbb;">':''}</td>${showBal?`<td style="text-align:right;font-weight:700;white-space:nowrap;">${balOf[t.id]==null?'':(balOf[t.id]<0?'−':'')+fmtBD(Math.abs(balOf[t.id]))}</td>`:''}</tr>`).join('');
+  const rows=asc.map(t=>`<tr><td style="white-space:nowrap;">${fmtDate(t.date)}</td><td>${esc(t.branch)}</td><td>${esc(t.purpose)}${carText(t)?'<br><small>'+esc(carText(t))+'</small>':''}${receiptText(t)?'<br><small>'+esc(receiptText(t))+'</small>':''}</td><td>${t.type==='topup'?'Top-up':'Expense'}</td><td>${esc(t.enteredBy)||'—'}</td><td style="text-align:right;white-space:nowrap;">${t.type==='topup'?'+':'−'}${fmtBD(t.amount)}</td><td style="text-align:center;">${t.photoUrl?'<img src="'+esc(t.photoUrl)+'" style="max-height:46px;max-width:70px;border:1px solid #bbb;">':''}</td>${showBal?`<td style="text-align:right;font-weight:700;white-space:nowrap;">${balOf[t.id]==null?'':(balOf[t.id]<0?'−':'')+fmtBD(Math.abs(balOf[t.id]))}</td>`:''}</tr>`).join('');
   document.getElementById('printArea').innerHTML=`
     <h2 style="font-family:'Fraunces',serif;">Lalabella — Petty Cash</h2>
     <p>${esc(branch)} · ${range}${extra?' · '+extra:''}</p>
@@ -1223,18 +1223,19 @@ document.getElementById('ccPrintBtn').addEventListener('click', async () => {
     const between = prev ? tx.filter(t => t.branch === c.branch && String(t.date).slice(0, 10) > pd && String(t.date).slice(0, 10) <= d) : [];
     const exp = between.filter(t => t.type !== 'topup').reduce((x, t) => x + Number(t.amount || 0), 0), top = between.filter(t => t.type === 'topup').reduce((x, t) => x + Number(t.amount || 0), 0);
     const expected = change == null ? null : Math.round((top - exp) * 1000) / 1000, gap = change == null ? null : Math.round((change - expected) * 1000) / 1000;
-    const pc = between.map(t => (t.type === 'topup' ? '+' : '−') + fmtBD(t.amount) + ' ' + esc(t.purpose || '')).join('<br>');
+    const pc = between.map(t => '<span style="white-space:nowrap">' + (t.type === 'topup' ? '+' : '−') + fmtBD(t.amount) + '</span> ' + esc(t.purpose || '')).join('<br>');
     const st = c.sentToQalali ? 'Sent' + (c.sentDate ? ' ' + fmtDate(c.sentDate) : '') : '';
-    return `<tr><td>${fmtDate(d)}</td><td>${esc(c.branch)}</td><td>${esc(c.countedBy || '—')}</td><td style="text-align:right">${fmtBD(c.amount)}</td>` +
-      `<td style="text-align:right">${change == null ? '—' : (change > 0 ? '+' : change < 0 ? '−' : '') + fmtBD(Math.abs(change))}</td><td style="font-size:11px">${pc || (change ? '<i>no petty cash entry</i>' : '')}</td>` +
-      `<td style="text-align:right;${gap && Math.abs(gap) > 0.05 ? 'color:#c5483a;font-weight:700' : ''}">${gap == null ? '' : Math.abs(gap) <= 0.05 ? '✓' : (gap > 0 ? '+' : '−') + fmtBD(Math.abs(gap))}</td><td>${esc(st)}</td></tr>`;
+    return `<tr><td style="white-space:nowrap">${fmtDate(d)}</td><td>${esc(c.branch)}</td><td>${esc(c.countedBy || '—')}</td><td style="text-align:right;white-space:nowrap">${fmtBD(c.amount)}</td>` +
+      `<td style="text-align:right;white-space:nowrap">${change == null ? '—' : (change > 0 ? '+' : change < 0 ? '−' : '') + fmtBD(Math.abs(change))}</td><td style="font-size:11px">${pc || (change ? '<i>no petty cash entry</i>' : '')}</td>` +
+      `<td style="text-align:right;white-space:nowrap;${gap && Math.abs(gap) > 0.05 ? 'color:#c5483a;font-weight:700' : ''}">${gap == null ? '' : Math.abs(gap) <= 0.05 ? '✓' : (gap > 0 ? '+' : '−') + fmtBD(Math.abs(gap))}</td><td>${esc(st)}</td></tr>`;
   }).join('');
   const last = {}; counts.forEach(c => { last[c.branch] = c; });
   const M = window.lastPettyCashMeta || {};
   document.getElementById('printArea').innerHTML = `
     <h2 style="font-family:'Fraunces',serif;">Lalabella — Cash Count History</h2>
     <p>${esc(branch)} · ${fmtDate(String(counts[0].date).slice(0, 10))} – ${fmtDate(String(counts[counts.length - 1].date).slice(0, 10))} · ${counts.length} counts</p>
-    <table style="width:100%;border-collapse:collapse;font-size:12px;">
+    <style>.cch td,.cch th{padding:4px 6px;vertical-align:top;}</style>
+    <table class="cch" style="width:100%;border-collapse:collapse;font-size:12px;">
       <thead><tr style="border-bottom:2px solid #000;"><th style="text-align:left">Date</th><th style="text-align:left">Branch</th><th style="text-align:left">Counted by</th><th style="text-align:right">Counted</th><th style="text-align:right">Change</th><th style="text-align:left">Petty cash entries since the count before</th><th style="text-align:right">Check</th><th style="text-align:left">Qalali</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
