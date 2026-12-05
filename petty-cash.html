@@ -768,6 +768,19 @@ document.getElementById('pcFClear').addEventListener('click',()=>{
   ['pcFrom','pcTo','pcFType','pcFSearch'].forEach(id=>document.getElementById(id).value='');
   renderPettyHistory();
 });
+// Dec 5 2026 (Bench: "bitin ang total, pati ang natitira ngayon"): the print now also shows the allowance, everything spent
+// since the start and the money left NOW (same as the Balance card), for one branch.
+function pcLeftBox(branch){
+  const M=window.lastPettyCashMeta||{};
+  if(!branch || branch==='All' || M.targetAmount==null || M.balance==null) return '';
+  const all=(window.lastPettyCashTxns||[]).filter(t=>t.branch===branch);
+  const top=all.filter(t=>t.type==='topup').reduce((x,t)=>x+Number(t.amount||0),0), exp=all.filter(t=>t.type!=='topup').reduce((x,t)=>x+Number(t.amount||0),0);
+  const first=all.map(t=>String(t.date||'')).filter(Boolean).sort()[0];
+  return `<div style="margin-top:10px;padding-top:8px;border-top:2px solid #000;">
+    <div style="font-size:11px;color:#555;">Since the start${first?' ('+fmtDate(first)+')':''} until today:</div>
+    Allowance: ${fmtBD(M.targetAmount)}<br>${top?`All top-ups: +${fmtBD(top)}<br>`:''}All expenses: −${fmtBD(exp)}<br>
+    <b style="font-size:16px;">Money left now: ${M.balance<0?'−':''}${fmtBD(Math.abs(M.balance))}</b></div>`;
+}
 document.getElementById('pcPrintBtn').addEventListener('click',()=>{
   const list=pcFiltered();
   if(!list.length){ alert('Nothing to print — no entries match this filter.'); return; }
@@ -787,7 +800,7 @@ document.getElementById('pcPrintBtn').addEventListener('click',()=>{
       <tbody>${rows}</tbody>
     </table>
     <div style="text-align:right;margin-top:10px;font-size:13px;line-height:1.7;">
-      Total Top-up: +${fmtBD(tt.top)}<br>Total Expense: −${fmtBD(tt.exp)}<br><b>Net: ${tt.net<0?'−':''}${fmtBD(Math.abs(tt.net))}</b>
+      Total Top-up: +${fmtBD(tt.top)}<br>Total Expense: −${fmtBD(tt.exp)}<br><b>Net: ${tt.net<0?'−':''}${fmtBD(Math.abs(tt.net))}</b>${pcLeftBox(branch)}
     </div>
     <p style="font-size:11px;color:#666;margin-top:14px;">Printed ${fmtDate(new Date().toISOString().slice(0,10))} · ${list.length} entries</p>`+
     (asc.some(t=>t.photoUrl)?`<div style="page-break-before:always;"><h3 style="font-family:'Fraunces',serif;">Receipts</h3><div style="display:flex;flex-wrap:wrap;gap:14px;">`+
