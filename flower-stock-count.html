@@ -299,6 +299,8 @@
           <label style="font-size:11px;color:var(--ink-dim);font-weight:600;display:block;margin-bottom:4px;">Counted By</label>
           <input type="text" id="countedByInput" list="countedByList" placeholder="Name…" style="width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:10px;font-size:14px;box-sizing:border-box;">
           <datalist id="countedByList"></datalist>
+          <label style="display:flex;align-items:center;gap:7px;margin-top:8px;font-size:12.5px;font-weight:600;color:var(--ink-dim);cursor:pointer;text-transform:none;"><input type="checkbox" id="countedTwo" style="width:17px;height:17px;margin:0;"> 2 people counted</label>
+          <input type="text" id="countedBy2Input" list="countedByList" placeholder="Second name…" style="display:none;width:100%;margin-top:6px;padding:10px 11px;border:1px solid var(--line);border-radius:10px;font-size:14px;box-sizing:border-box;">
         </div>
         <button class="btn btn-primary" id="saveBtn">💾 Save Count</button>
         <button class="btn btn-leaf" id="printBtn">🖨️ Print Sheet</button>
@@ -789,6 +791,26 @@
     paintUpdBar();
   }
 
+  // Dec 5 2026 (Bench): "sa counted by mag add ka check box kung dalawa ang nag-count para dalawang name ang malagay".
+  // Saved as one text "Name1 & Name2" (same field as before), so reports and old counts keep working.
+  function countedByVal(){
+    const a = document.getElementById('countedByInput').value.trim(), b = document.getElementById('countedBy2Input').value.trim();
+    return document.getElementById('countedTwo').checked && b ? (a ? a + ' & ' + b : b) : a;
+  }
+  function setCountedBy(v){
+    const parts = String(v || '').split(' & '), two = parts.length > 1;
+    document.getElementById('countedByInput').value = parts[0] || '';
+    document.getElementById('countedBy2Input').value = two ? parts.slice(1).join(' & ') : '';
+    document.getElementById('countedTwo').checked = two;
+    document.getElementById('countedBy2Input').style.display = two ? 'block' : 'none';
+  }
+  function esc2(v){ return String(v).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]); }
+  document.getElementById('countedTwo').addEventListener('change', e => {
+    const i2 = document.getElementById('countedBy2Input');
+    i2.style.display = e.target.checked ? 'block' : 'none';
+    if(e.target.checked) i2.focus(); else i2.value = '';
+  });
+
   // Nov 2026: sticky bottom bar so staff see where to save after adding a missing flower / editing
   function hasSavedCount(){ return isRecalled || Object.keys(savedBase).length > 0; }
   function paintUpdBar(){
@@ -881,7 +903,7 @@
     const opts = [...document.querySelectorAll('#wFlowerList option')].map(o => o.value), hit = opts.find(o => o.toLowerCase() === name.toLowerCase());
     if(!hit && !confirm('"' + name + '" is not in the flower list. Log it anyway?')) return;
     btn.disabled = true; msg.style.color = ''; msg.textContent = 'Saving…';
-    const by = (document.getElementById('countedByInput') || {}).value || '';
+    const by = countedByVal();
     try{
       const d = await (await fetch(API_URL + '?' + new URLSearchParams({ action:'addWaste', branch:currentBranch, flowerName: hit || name, qty:String(qty), reason:wReason, by }))).json();
       if(d && d.success){ msg.style.color = '#2f7a4f'; msg.textContent = '✓ ' + qty + ' ' + (hit || name) + ' logged as waste (' + wReason + ') — taken off the stock.'; f.value = ''; q.value = ''; f.focus(); loadWaste(); }
@@ -918,6 +940,7 @@
     if(toSave.length === 0){ alert('No Physical Count or Wastage entered yet.'); return; }
 
     if(!document.getElementById('countedByInput').value.trim()){ alert('Please enter your name in "Counted By" before saving.'); document.getElementById('countedByInput').focus(); return; }
+    if(document.getElementById('countedTwo').checked && !document.getElementById('countedBy2Input').value.trim()){ alert('Please enter the second name (2 people counted).'); document.getElementById('countedBy2Input').focus(); return; }
 
     const btn = document.getElementById('saveBtn');
     btn.disabled = true; btn.textContent = 'Saving…';
@@ -927,7 +950,7 @@
       branch: currentBranch,
       date: dateVal,
       items: JSON.stringify(toSave),
-      countedBy: document.getElementById('countedByInput').value.trim()
+      countedBy: countedByVal()
     });
 
     try{
@@ -965,7 +988,7 @@
     document.getElementById('pvBranch').textContent = 'Branch: ' + currentBranch;
     document.getElementById('pvInventory').textContent = 'Inventory Weekly Stock: ' + document.getElementById('sumInventory').textContent;
     document.getElementById('pvWastage').textContent = 'Cost Weekly Wastage: ' + document.getElementById('sumWastageCost').textContent;
-    const countedByValue = document.getElementById('countedByInput').value.trim();
+    const countedByValue = esc2(countedByVal());
     const countedByRow = countedByValue
       ? `<tr><td>${toPrint.length + 1}</td><td></td><td>Counted By</td><td>${countedByValue}</td></tr>`
       : '';
@@ -1045,7 +1068,7 @@
       if(!row){ row={flowerName:it.name,contributingItemCodes:'',physicalCount:'',wastage:'',legacyRate:legacyRateFor(it.name)}; backing.push(row); }
       row.physicalCount=String(it.count); if(it.waste) row.wastage=String(it.waste); filled++;
     });
-    if(d.by){ const cb=document.getElementById('countedByInput'); if(cb && !cb.value) cb.value=d.by; }
+    if(d.by){ const cb=document.getElementById('countedByInput'); if(cb && !cb.value) setCountedBy(d.by); }
     hasBeenEdited=true; renderFlowerList(); renderSummary();
     document.getElementById('statusLabel').innerHTML='<span class="badge baseline">🤖 Nova filled '+filled+' flowers for '+lbEsc(d.branch)+' — review, then press Save</span>';
   })();
