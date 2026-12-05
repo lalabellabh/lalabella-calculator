@@ -374,7 +374,7 @@
       </div>
       <div class="pc-toolbar">
         <button class="print-btn" id="pcFClear" type="button">Clear filter</button>
-        <button class="print-btn" id="pcPrintBtn" type="button" data-no-excel>🖨️ Print</button><button class="print-btn" id="pcExcelBtn" type="button" data-no-excel style="margin-left:6px">📊 Excel</button>
+        <button class="print-btn" id="pcPrintBtn" type="button" data-no-excel>🖨️ Print</button><button class="print-btn" id="pcPdfBtn" type="button" data-no-excel style="margin-left:6px">📄 PDF</button><button class="print-btn" id="pcExcelBtn" type="button" data-no-excel style="margin-left:6px">📊 Excel</button>
       </div>
       <div class="pc-sum" id="pcSum"></div>
       <div id="pcHistory"><div class="empty">Loading…</div></div>
@@ -426,7 +426,7 @@
     </div>
 
     <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><h2 style="margin:0">📋 History</h2><button class="print-btn" id="ccPrintBtn" type="button" data-no-excel>🖨️ Print history</button></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><h2 style="margin:0">📋 History</h2><span><button class="print-btn" id="ccPrintBtn" type="button" data-no-excel>🖨️ Print history</button><button class="print-btn" id="ccPdfBtn" type="button" data-no-excel style="margin-left:6px">📄 PDF</button></span></div>
       <div id="ccHistory"><div class="empty">Loading…</div></div>
     </div>
     </div>
@@ -768,6 +768,28 @@ document.getElementById('pcFClear').addEventListener('click',()=>{
   ['pcFrom','pcTo','pcFType','pcFSearch'].forEach(id=>document.getElementById(id).value='');
   renderPettyHistory();
 });
+// Dec 5 2026 (Bench: "add ka download PDF"): 📄 PDF = the same page as 🖨️ Print, saved as a PDF file instead of printing.
+// html2pdf.js (html2canvas + jsPDF) is loaded only the first time a PDF is made.
+let lbPdfNext = false;
+function lbOut(name){
+  if(!lbPdfNext){ window.print(); return; }
+  lbPdfNext = false;
+  const fname = String(name || 'Lalabella').replace(/[^A-Za-z0-9_-]+/g, '-') + '-' + new Date(Date.now() + 3*3600000).toISOString().slice(0,10) + '.pdf';
+  const go = () => {
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;left:-10000px;top:0;width:760px;background:#fff;color:#000;padding:18px;font-family:Arial,sans-serif;';
+    box.innerHTML = document.getElementById('printArea').innerHTML;
+    document.body.appendChild(box);
+    window.html2pdf().set({ margin:[10,8,12,8], filename:fname, image:{ type:'jpeg', quality:0.95 }, html2canvas:{ scale:2, useCORS:true, backgroundColor:'#ffffff' },
+      jsPDF:{ unit:'mm', format:'a4', orientation:'portrait' }, pagebreak:{ mode:['css','legacy'], avoid:'tr' } })
+      .from(box).save().then(() => box.remove()).catch(e => { box.remove(); alert('Could not make the PDF. Please use Print instead.'); });
+  };
+  if(window.html2pdf) return go();
+  const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+  sc.onload = go; sc.onerror = () => alert('Could not load the PDF tool. Check the internet and try again.'); document.head.appendChild(sc);
+}
+document.getElementById('pcPdfBtn').addEventListener('click', () => { lbPdfNext = true; document.getElementById('pcPrintBtn').click(); setTimeout(() => { lbPdfNext = false; }, 8000); });
+document.getElementById('ccPdfBtn').addEventListener('click', () => { lbPdfNext = true; document.getElementById('ccPrintBtn').click(); setTimeout(() => { lbPdfNext = false; }, 8000); });
 // Dec 5 2026 (Bench: "bitin ang total, pati ang natitira ngayon"): the print now also shows the allowance, everything spent
 // since the start and the money left NOW (same as the Balance card), for one branch.
 function pcLeftBox(branch){
@@ -807,7 +829,7 @@ document.getElementById('pcPrintBtn').addEventListener('click',()=>{
       asc.filter(t=>t.photoUrl).map(t=>`<div style="width:46%;break-inside:avoid;font-size:11.5px;"><img src="${esc(t.photoUrl)}" style="width:100%;max-height:330px;object-fit:contain;border:1px solid #bbb;"><div style="margin-top:3px;">${fmtDate(t.date)} · ${esc(t.purpose)} · ${t.type==='topup'?'+':'−'}${fmtBD(t.amount)}</div></div>`).join('')+`</div></div>`:'');
   // wait for the receipt pictures to load, or they print as blanks
   const pimgs=[...document.querySelectorAll('#printArea img')];
-  Promise.race([Promise.all(waitImgs(pimgs)),new Promise(r=>setTimeout(r,6000))]).then(()=>window.print());
+  Promise.race([Promise.all(waitImgs(pimgs)),new Promise(r=>setTimeout(r,6000))]).then(()=>lbOut('Petty-Cash-' + branch));
   function waitImgs(a){ return a.map(im=>im.complete?Promise.resolve():new Promise(r=>{im.onload=im.onerror=r;})); }
 });
 
@@ -1213,7 +1235,7 @@ document.getElementById('ccPrintBtn').addEventListener('click', async () => {
       ${branch !== 'All' && M.balance != null ? `<br>Petty cash balance in the system now: <b>${fmtBD(M.balance)}</b>` : ''}
     </div>
     <p style="font-size:11px;color:#666;margin-top:12px;">Check ✓ = the drop matches the petty cash entries (±0.050). A red amount = money went down or up with no matching entry. Printed ${fmtDate(new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10))}</p>`;
-  setTimeout(() => window.print(), 60);
+  setTimeout(() => lbOut('Cash-Count-History-' + branch), 60);
 });
 async function loadCashCounts(){
   const branch = document.getElementById('branchSelect').value;
