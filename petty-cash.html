@@ -1245,6 +1245,59 @@ document.getElementById('ccPrintBtn').addEventListener('click', async () => {
     <p style="font-size:11px;color:#666;margin-top:12px;">Check ✓ = the drop matches the petty cash entries (±0.050). A red amount = money went down or up with no matching entry. Printed ${fmtDate(new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10))}</p>`;
   setTimeout(() => lbOut('Cash-Count-History-' + branch), 60);
 });
+// Dec 5 2026 (Bench: "nalito ako sa pag-count sa petty cash, wala akong proof of evidence"): 🖨️ / 📄 on each count =
+// a one-page PROOF: what was counted (coins/notes + photo), the count before, the petty cash entries in between (with
+// receipts), what SHOULD be in the box, and the difference — plus the petty cash balance at that day.
+async function ccProof(id, pdf){
+  const all = (window.lastCashCounts || []).slice(), c = all.find(x => String(x.id) === String(id)); if(!c) return;
+  if(!(window.lastPettyCashTxns || []).length){ try{ await loadPettyCash(); }catch(e){} }
+  const tx = (window.lastPettyCashTxns || []).filter(t => t.branch === c.branch), M = window.lastPettyCashMeta || {};
+  const d = String(c.date).slice(0, 10);
+  const prev = all.filter(x => x.branch === c.branch && (String(x.date).slice(0, 10) < d || (String(x.date).slice(0, 10) === d && Number(x.id) < Number(c.id))))
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)) || (Number(b.id) - Number(a.id)))[0];
+  const pd = prev ? String(prev.date).slice(0, 10) : '';
+  const between = tx.filter(t => { const td = String(t.date).slice(0, 10); return td <= d && (!prev || td > pd); }).sort((a, b) => String(a.date).localeCompare(String(b.date)) || (Number(a.id) - Number(b.id)));
+  const exp = between.filter(t => t.type !== 'topup').reduce((x, t) => x + Number(t.amount || 0), 0), top = between.filter(t => t.type === 'topup').reduce((x, t) => x + Number(t.amount || 0), 0);
+  const r3 = v => Math.round(v * 1000) / 1000;
+  const expected = prev ? r3(prev.amount + top - exp) : null, diff = expected == null ? null : r3(c.amount - expected);
+  // petty cash balance at the end of that day (allowance + all entries up to that day)
+  let balThen = null; if(M.targetAmount != null && c.branch === document.getElementById('branchSelect').value){ balThen = Number(M.targetAmount) || 0; tx.forEach(t => { if(String(t.date).slice(0, 10) <= d) balThen += (t.type === 'topup' ? 1 : -1) * Number(t.amount || 0); }); balThen = r3(balThen); }
+  const bd = (c.breakdown || []).filter(b => Number(b.count) > 0).sort((a, b) => b.value - a.value);
+  const sgn = v => (v > 0 ? '+' : v < 0 ? '−' : '') + fmtBD(Math.abs(v));
+  const verdict = diff == null ? 'First count — nothing to compare with.' : Math.abs(diff) <= 0.05 ? '✓ MATCHES — the box has what it should (difference ' + sgn(diff) + ').' : diff < 0 ? '⚠ SHORT by ' + fmtBD(Math.abs(diff)) + ' — money is missing with no petty cash entry.' : '⚠ OVER by ' + fmtBD(diff) + ' — more money than expected (a top-up or an entry may be missing).';
+  const vColor = diff == null || Math.abs(diff) <= 0.05 ? '#1f7a44' : '#c5483a';
+  const td = 'style="padding:4px 6px;border-bottom:1px solid #ddd;"', tdr = 'style="padding:4px 6px;border-bottom:1px solid #ddd;text-align:right;"';
+  document.getElementById('printArea').innerHTML = `
+    <h2 style="font-family:'Fraunces',serif;margin:0 0 4px;">Lalabella — Cash Count Proof</h2>
+    <p style="margin:0 0 12px;">${esc(c.branch)} · counted on <b>${fmtDate(d)}</b> by <b>${esc(c.countedBy || '—')}</b></p>
+    <div style="border:2px solid ${vColor};border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:14px;color:${vColor};font-weight:700;">${verdict}</div>
+    <h3 style="margin:10px 0 4px;font-size:14px;">1. What was counted</h3>
+    <table style="width:100%;border-collapse:collapse;font-size:12.5px;"><thead><tr style="border-bottom:2px solid #000;"><th style="text-align:left;padding:4px 6px;">Note / coin</th><th style="text-align:right;padding:4px 6px;">Pieces</th><th style="text-align:right;padding:4px 6px;">Value</th></tr></thead>
+      <tbody>${bd.map(b => `<tr><td ${td}>${esc(b.label)}</td><td ${tdr}>${b.count}</td><td ${tdr}>${fmtBD(b.value * b.count)}</td></tr>`).join('') || `<tr><td ${td} colspan="3"><i>No breakdown saved — only the total.</i></td></tr>`}
+      <tr><td style="padding:6px;font-weight:700;" colspan="2">Total counted</td><td style="padding:6px;text-align:right;font-weight:700;">${fmtBD(c.amount)}</td></tr></tbody></table>
+    ${c.photoUrl ? `<div style="margin-top:6px;"><img src="${esc(c.photoUrl)}" style="max-height:200px;max-width:100%;border:1px solid #bbb;"></div>` : ''}
+    <h3 style="margin:14px 0 4px;font-size:14px;">2. The count before</h3>
+    <p style="margin:0;font-size:12.5px;">${prev ? `${fmtDate(pd)} by ${esc(prev.countedBy || '—')}: <b>${fmtBD(prev.amount)}</b> → now ${fmtBD(c.amount)} (change <b>${sgn(r3(c.amount - prev.amount))}</b>)` : 'No count before this one.'}</p>
+    <h3 style="margin:14px 0 4px;font-size:14px;">3. Petty cash entries ${prev ? 'between ' + fmtDate(pd) + ' and ' + fmtDate(d) : 'up to ' + fmtDate(d)}</h3>
+    <table style="width:100%;border-collapse:collapse;font-size:12.5px;"><thead><tr style="border-bottom:2px solid #000;"><th style="text-align:left;padding:4px 6px;">Date</th><th style="text-align:left;padding:4px 6px;">Purpose</th><th style="text-align:left;padding:4px 6px;">By</th><th style="text-align:right;padding:4px 6px;">Amount</th><th style="text-align:center;padding:4px 6px;">Receipt</th></tr></thead>
+      <tbody>${between.map(t => `<tr><td ${td}>${fmtDate(t.date)}</td><td ${td}>${esc(t.purpose || '')}${carText(t) ? '<br><small>' + esc(carText(t)) + '</small>' : ''}</td><td ${td}>${esc(t.enteredBy || '—')}</td><td ${tdr}>${t.type === 'topup' ? '+' : '−'}${fmtBD(t.amount)}</td><td style="padding:4px 6px;border-bottom:1px solid #ddd;text-align:center;">${t.photoUrl ? `<img src="${esc(t.photoUrl)}" style="max-height:60px;max-width:90px;border:1px solid #bbb;">` : '<small>none</small>'}</td></tr>`).join('') || `<tr><td ${td} colspan="5"><i>No petty cash entry in this period.</i></td></tr>`}</tbody></table>
+    <h3 style="margin:14px 0 4px;font-size:14px;">4. The check</h3>
+    <table style="font-size:13px;margin-left:auto;">
+      ${prev ? `<tr><td style="padding:2px 10px;">Count before (${fmtDate(pd)})</td><td style="text-align:right;">${fmtBD(prev.amount)}</td></tr>` : ''}
+      ${top ? `<tr><td style="padding:2px 10px;">+ Top-ups</td><td style="text-align:right;">+${fmtBD(top)}</td></tr>` : ''}
+      <tr><td style="padding:2px 10px;">− Petty cash spent</td><td style="text-align:right;">−${fmtBD(exp)}</td></tr>
+      ${expected != null ? `<tr><td style="padding:2px 10px;font-weight:700;">Should be in the box</td><td style="text-align:right;font-weight:700;">${fmtBD(expected)}</td></tr>` : ''}
+      <tr><td style="padding:2px 10px;font-weight:700;">Counted</td><td style="text-align:right;font-weight:700;">${fmtBD(c.amount)}</td></tr>
+      ${diff != null ? `<tr><td style="padding:2px 10px;font-weight:700;color:${vColor};">Difference</td><td style="text-align:right;font-weight:700;color:${vColor};">${sgn(diff)}</td></tr>` : ''}
+      ${balThen != null ? `<tr><td style="padding:6px 10px 2px;">Petty cash balance in the system on ${fmtDate(d)}</td><td style="text-align:right;padding-top:6px;">${fmtBD(balThen)}</td></tr>` : ''}
+    </table>
+    <div style="margin-top:28px;display:flex;gap:40px;font-size:12px;"><div style="flex:1;border-top:1px solid #000;padding-top:4px;">Counted by: ${esc(c.countedBy || '')}</div><div style="flex:1;border-top:1px solid #000;padding-top:4px;">Checked by:</div></div>
+    <p style="font-size:10.5px;color:#666;margin-top:12px;">Printed ${fmtDate(new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10))} · Lalabella System</p>`;
+  const imgs = [...document.querySelectorAll('#printArea img')];
+  await Promise.race([Promise.all(imgs.map(im => im.complete ? Promise.resolve() : new Promise(r => { im.onload = im.onerror = r; }))), new Promise(r => setTimeout(r, 6000))]);
+  if(pdf) lbPdfNext = true;
+  lbOut('Cash-Count-Proof-' + c.branch + '-' + d);
+}
 async function loadCashCounts(){
   const branch = document.getElementById('branchSelect').value;
   const hist = document.getElementById('ccHistory');
@@ -1266,6 +1319,7 @@ async function loadCashCounts(){
         </div>
         <div style="display:flex;gap:6px;align-items:center;">
           ${c.photoUrl?`<img class="rc-thumb" src="${esc(c.photoUrl)}" data-photo="${esc(c.photoUrl)}" data-cap="Cash count · ${esc(fmtDate(c.date))}" alt="Photo" loading="lazy">`:''}
+          <button class="edit-btn" data-proof="${c.id}" title="Print proof of this count (with the petty cash entries)">🖨️</button><button class="edit-btn" data-proofpdf="${c.id}" title="PDF proof of this count">📄</button>
           ${isAdminUser() ? `<button class="edit-btn" data-cid="${c.id}" title="Edit (Admin)">✏️</button>` : ''}
           ${c.sentToQalali
             ? `<span class="sent-badge">✓ Sent ${fmtDate(c.sentDate)}</span><button class="delete-btn" data-id="${c.id}" data-sent="1" title="Delete (Admin)">🗑️</button>`
@@ -1273,6 +1327,8 @@ async function loadCashCounts(){
         </div>
       </div>
     `).join('');
+    hist.querySelectorAll('[data-proof]').forEach(b => b.addEventListener('click', () => ccProof(b.getAttribute('data-proof'), false)));
+    hist.querySelectorAll('[data-proofpdf]').forEach(b => b.addEventListener('click', () => ccProof(b.getAttribute('data-proofpdf'), true)));
     hist.querySelectorAll('.send-btn').forEach(btn=>{
       btn.addEventListener('click', ()=> markSent(btn.dataset.id, btn));
     });
