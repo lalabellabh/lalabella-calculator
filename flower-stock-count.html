@@ -297,10 +297,15 @@
       <div class="card" id="saveCard" style="display:none;">
         <div class="field" style="margin-bottom:12px;">
           <label style="font-size:11px;color:var(--ink-dim);font-weight:600;display:block;margin-bottom:4px;">Counted By</label>
-          <input type="text" id="countedByInput" list="countedByList" placeholder="Name…" style="width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:10px;font-size:14px;box-sizing:border-box;">
-          <datalist id="countedByList"></datalist>
-          <label style="display:flex;align-items:center;gap:7px;margin-top:8px;font-size:12.5px;font-weight:600;color:var(--ink-dim);cursor:pointer;text-transform:none;"><input type="checkbox" id="countedTwo" style="width:17px;height:17px;margin:0;"> 2 people counted</label>
-          <input type="text" id="countedBy2Input" list="countedByList" placeholder="Second name…" style="display:none;width:100%;margin-top:6px;padding:10px 11px;border:1px solid var(--line);border-radius:10px;font-size:14px;box-sizing:border-box;">
+          <input type="hidden" id="countedByInput">
+          <div id="cbDrop" style="position:relative;">
+            <button type="button" id="cbBtn" style="width:100%;text-align:left;padding:10px 11px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:14px;background:var(--glass-strong,#fff);color:var(--ink);cursor:pointer;display:flex;justify-content:space-between;gap:8px;"><span id="cbBtnTxt" style="color:var(--ink-dim)">Pick who counted…</span><span>▾</span></button>
+            <div id="cbPanel" style="display:none;position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:70;background:#fff;color:#222;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.18);padding:8px;max-height:300px;overflow:auto;">
+              <div id="cbList"></div>
+              <div style="display:flex;gap:6px;margin-top:6px;border-top:1px solid #eee;padding-top:8px;"><input type="text" id="cbOther" placeholder="Other name…" style="flex:1;min-width:0;padding:8px 9px;border:1px solid #ddd;border-radius:8px;font-size:13px;"><button type="button" id="cbOtherAdd" style="border:0;border-radius:8px;padding:8px 12px;font-weight:700;background:#2f7a4f;color:#fff;cursor:pointer;">Add</button></div>
+              <button type="button" id="cbDone" style="width:100%;margin-top:8px;border:0;border-radius:8px;padding:9px;font-weight:800;background:#e0457f;color:#fff;cursor:pointer;">Done</button>
+            </div>
+          </div>
         </div>
         <button class="btn btn-primary" id="saveBtn">💾 Save Count</button>
         <button class="btn btn-leaf" id="printBtn">🖨️ Print Sheet</button>
@@ -388,8 +393,7 @@
   async function loadCountedByList(){
     try{
       const staff = await fetch(API_URL + '?action=getStaff&_ts=' + Date.now()).then(r=>r.json());
-      document.getElementById('countedByList').innerHTML =
-        (Array.isArray(staff) ? staff : []).map(s => `<option value="${lbEsc(s)}"></option>`).join('');
+      cbSetNames(Array.isArray(staff) ? staff : []);
     }catch(e){ console.error(e); }
   }
   loadCountedByList();
@@ -793,23 +797,29 @@
 
   // Dec 5 2026 (Bench): "sa counted by mag add ka check box kung dalawa ang nag-count para dalawang name ang malagay".
   // Saved as one text "Name1 & Name2" (same field as before), so reports and old counts keep working.
-  function countedByVal(){
-    const a = document.getElementById('countedByInput').value.trim(), b = document.getElementById('countedBy2Input').value.trim();
-    return document.getElementById('countedTwo').checked && b ? (a ? a + ' & ' + b : b) : a;
+  // Dec 5 2026 (Bench: "dapat sa drop box nalang mismo, check nalang kung sino-sino ung nag-count"): Counted By is a dropdown
+  // of the staff with a checkbox each (pick 1, 2 or more) + "Other name". Saved as one text "Name1 & Name2" like before.
+  let cbNames = [], cbPicked = [];
+  function cbSetNames(list){ list.forEach(n => { n = String(n || '').trim(); if(n && !cbNames.some(x => x.toLowerCase() === n.toLowerCase())) cbNames.push(n); }); cbPaint(); }
+  function cbPaint(){
+    document.getElementById('cbList').innerHTML = cbNames.map((n, i) => `<label style="display:flex;align-items:center;gap:9px;padding:7px 6px;border-radius:8px;cursor:pointer;font-size:14px;text-transform:none;letter-spacing:0;font-weight:600;color:#222;"><input type="checkbox" data-cbi="${i}" ${cbPicked.indexOf(n) !== -1 ? 'checked' : ''} style="width:18px;height:18px;margin:0;"> ${esc2(n)}</label>`).join('') || '<div style="padding:6px;color:#888;font-size:13px;">No staff list — type a name below.</div>';
+    const t = document.getElementById('cbBtnTxt'), v = countedByVal();
+    t.textContent = v || 'Pick who counted…'; t.style.color = v ? 'var(--ink)' : 'var(--ink-dim)';
+    document.getElementById('countedByInput').value = v;
   }
-  function setCountedBy(v){
-    const parts = String(v || '').split(' & '), two = parts.length > 1;
-    document.getElementById('countedByInput').value = parts[0] || '';
-    document.getElementById('countedBy2Input').value = two ? parts.slice(1).join(' & ') : '';
-    document.getElementById('countedTwo').checked = two;
-    document.getElementById('countedBy2Input').style.display = two ? 'block' : 'none';
-  }
+  function countedByVal(){ return cbPicked.join(' & '); }
+  function setCountedBy(v){ cbPicked = String(v || '').split(' & ').map(x => x.trim()).filter(Boolean); cbSetNames(cbPicked); }
   function esc2(v){ return String(v).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]); }
-  document.getElementById('countedTwo').addEventListener('change', e => {
-    const i2 = document.getElementById('countedBy2Input');
-    i2.style.display = e.target.checked ? 'block' : 'none';
-    if(e.target.checked) i2.focus(); else i2.value = '';
+  document.getElementById('cbBtn').addEventListener('click', () => { const pn = document.getElementById('cbPanel'); pn.style.display = pn.style.display === 'none' ? 'block' : 'none'; });
+  document.getElementById('cbDone').addEventListener('click', () => { document.getElementById('cbPanel').style.display = 'none'; });
+  document.addEventListener('click', e => { if(!e.target.closest('#cbDrop')) document.getElementById('cbPanel').style.display = 'none'; });
+  document.getElementById('cbList').addEventListener('change', e => {
+    const i = e.target.dataset && e.target.dataset.cbi; if(i == null) return; const n = cbNames[Number(i)];
+    cbPicked = cbPicked.filter(x => x !== n); if(e.target.checked) cbPicked.push(n); cbPaint();
   });
+  function cbAddOther(){ const inp = document.getElementById('cbOther'), n = inp.value.trim(); if(!n) return; cbSetNames([n]); const hit = cbNames.find(x => x.toLowerCase() === n.toLowerCase()); if(cbPicked.indexOf(hit) === -1) cbPicked.push(hit); inp.value = ''; cbPaint(); }
+  document.getElementById('cbOtherAdd').addEventListener('click', cbAddOther);
+  document.getElementById('cbOther').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); cbAddOther(); } });
 
   // Nov 2026: sticky bottom bar so staff see where to save after adding a missing flower / editing
   function hasSavedCount(){ return isRecalled || Object.keys(savedBase).length > 0; }
@@ -939,8 +949,7 @@
     });
     if(toSave.length === 0){ alert('No Physical Count or Wastage entered yet.'); return; }
 
-    if(!document.getElementById('countedByInput').value.trim()){ alert('Please enter your name in "Counted By" before saving.'); document.getElementById('countedByInput').focus(); return; }
-    if(document.getElementById('countedTwo').checked && !document.getElementById('countedBy2Input').value.trim()){ alert('Please enter the second name (2 people counted).'); document.getElementById('countedBy2Input').focus(); return; }
+    if(!countedByVal()){ alert('Please pick who counted in "Counted By" before saving.'); document.getElementById('cbPanel').style.display = 'block'; return; }
 
     const btn = document.getElementById('saveBtn');
     btn.disabled = true; btn.textContent = 'Saving…';
