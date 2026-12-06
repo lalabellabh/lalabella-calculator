@@ -305,6 +305,7 @@
       <div class="label">Petty Cash Balance</div>
       <div class="amount" id="pettyBalance">—</div>
       <div id="targetLine" style="color:rgba(255,255,255,.65);font-size:11.5px;margin-top:6px;"></div>
+      <div id="topupLine" style="font-size:12px;margin-top:6px;line-height:1.5;"></div>
       <div style="margin-top:10px;"><a href="#" id="toggleTargetLink" style="color:var(--gold-light);font-size:11px;text-decoration:none;">⚙️ Set target amount</a>
         <a href="#" id="toggleBalanceLink" style="color:var(--gold-light);font-size:11px;text-decoration:none;margin-left:14px;">✏️ Set current balance</a></div>
     </div>
@@ -705,6 +706,9 @@ async function loadPettyCash(){
       targetLine.textContent = '';
     }
 
+    const tl = document.getElementById('topupLine'), lt = branch !== 'All' ? lastTopup(data.transactions, data.balance) : null;
+    tl.innerHTML = lt ? `💰 After the top-up on <b>${fmtDate(lt.date)}</b> (+${fmtBD(lt.amount)}): <b>${fmtBD(lt.after)}</b>` +
+      (lt.spent ? `<br><span style="opacity:.8">Used since then: −${fmtBD(lt.spent)} → left now ${fmtBD(data.balance)}</span>` : '<br><span style="opacity:.8">Nothing used since then.</span>') : '';
     window.lastPettyCashTxns = data.transactions;
     window.lastPettyCashMeta = { branch, balance: data.balance, targetAmount: data.targetAmount, targetSetAt: data.targetSetAt || null, targetSetBy: data.targetSetBy || '', targetHistory: data.targetHistory || [] };
     renderPettyHistory();
@@ -787,6 +791,15 @@ document.getElementById('pcPdfBtn').addEventListener('click', () => { lbPdfNext 
 document.getElementById('ccPdfBtn').addEventListener('click', () => { lbPdfNext = true; document.getElementById('ccPrintBtn').click(); setTimeout(() => { lbPdfNext = false; }, 8000); });
 // Dec 5 2026 (Bench: "bitin ang total, pati ang natitira ngayon"): the print now also shows the allowance, everything spent
 // since the start and the money left NOW (same as the Balance card), for one branch.
+// Dec 6 2026 (Bench: "pakita mo ung total pagkatapos ng topup, bago nabawasan"): the latest top-up and the petty cash
+// total right after it = money left now + everything used after that top-up (entries sorted by date, then id).
+function lastTopup(txns, balance){
+  const a = (txns || []).slice().sort((x, y) => String(x.date || '').localeCompare(String(y.date || '')) || (Number(x.id) || 0) - (Number(y.id) || 0));
+  let k = -1; a.forEach((t, i) => { if(t.type === 'topup') k = i; });
+  if(k < 0 || balance == null) return null;
+  const later = a.slice(k + 1), spent = later.filter(t => t.type !== 'topup').reduce((x, t) => x + Number(t.amount || 0), 0);
+  return { date: String(a[k].date || '').slice(0, 10), amount: Number(a[k].amount) || 0, spent: Math.round(spent * 1000) / 1000, after: Math.round((Number(balance) + spent) * 1000) / 1000 };
+}
 function pcLeftBox(branch){
   const M=window.lastPettyCashMeta||{};
   if(!branch || branch==='All' || M.targetAmount==null || M.balance==null) return '';
@@ -796,6 +809,7 @@ function pcLeftBox(branch){
   return `<div style="margin-top:10px;padding-top:8px;border-top:2px solid #000;">
     <div style="font-size:11px;color:#555;">Since the start${first?' ('+fmtDate(first)+')':''} until today:</div>
     Allowance: ${fmtBD(M.targetAmount)}<br>${top?`All top-ups: +${fmtBD(top)}<br>`:''}All expenses: −${fmtBD(exp)}<br>
+    ${(()=>{const lt=lastTopup(all,M.balance);return lt?`After the last top-up (${fmtDate(lt.date)}, +${fmtBD(lt.amount)}): <b>${fmtBD(lt.after)}</b>${lt.spent?` · used since: −${fmtBD(lt.spent)}`:''}<br>`:'';})()}
     <b style="font-size:16px;">Money left now: ${M.balance<0?'−':''}${fmtBD(Math.abs(M.balance))}</b></div>`;
 }
 document.getElementById('pcPrintBtn').addEventListener('click',()=>{
