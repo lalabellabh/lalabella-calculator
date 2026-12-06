@@ -1839,7 +1839,11 @@ function slPettyDayHtml(pc, days, th){
   const cc = slCashCounts().filter(c => String(c.date).slice(0,10) === day).pop();
   const diff = (cc && left != null) ? Math.round((Number(cc.amount) - left) * 1000) / 1000 : null;
   const chk = diff == null ? '' : (diff ? ` · <span style="color:${diff>0?'#2f7a4f':'#b2402e'}">cash count ${Math.abs(diff).toFixed(3)} BD ${diff>0?'more':'less'}</span>` : ' · <span style="color:#2f7a4f">cash count matches ✓</span>');
-  const leftLine = left == null ? '' : `<p style="margin:8px 0 0;font-size:13.5px;"><b>Petty Cash remaining: ${left.toFixed(3)} BD</b>${chk}</p>`;
+  // Dec 6 2026 (Bench: "di sya kita dito"): the last top-up (up to this day) and the petty cash total right after it
+  const br = document.getElementById('branchSelect').value;
+  const lt = (left != null && slPC) ? lastTopup((slPC.transactions || []).filter(x => x.branch === br && String(x.date).slice(0, 10) <= day), left) : null;
+  const ltRow = lt ? `<p style="margin:8px 0 0;font-size:13px;">💰 Top-up on <b>${fmtDate(lt.date)}</b>: +${lt.amount.toFixed(3)} BD → petty cash after the top-up: <b>${lt.after.toFixed(3)} BD</b>${lt.spent ? ' · used since: −' + lt.spent.toFixed(3) + ' BD' : ''}</p>` : '';
+  const leftLine = ltRow + (left == null ? '' : `<p style="margin:8px 0 0;font-size:13.5px;"><b>Petty Cash remaining: ${left.toFixed(3)} BD</b>${chk}</p>`);
   if(!used.length) return `<h3 style="margin-top:16px;">Petty cash — ${fmtDate(day)}</h3><p style="margin:4px 0 0;font-size:12.5px;color:#555;">Nothing used on ${fmtDate(day)}.</p>` + leftLine;
   return `<h3 style="margin-top:16px;">Petty cash used — ${fmtDate(day)}</h3>
     <table style="width:100%;border-collapse:collapse;font-size:12px;">
