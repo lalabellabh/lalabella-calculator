@@ -647,6 +647,9 @@ body.sab-on:not([data-skin]){padding-bottom:120px}
     // in stock first, then by name; chocolates with no stock (Not in system stock) sit with the others of their name
     stockItems.sort((a, b) => String(a.ChocolateName || '').localeCompare(String(b.ChocolateName || '')) || (a.NotInStock ? 1 : 0) - (b.NotInStock ? 1 : 0));
     enteredCounts = {};   // new list (branch change / after save): typed counts belong to the old list's rows
+    // Dec 20 2026: the server names these 'Count Date' / 'Chocolate Name'; the history list and its filter read 'Date' / 'Chocolate'
+    // (old names), so today's counts never matched the date filter and showed no name. Give each row both names.
+    history.forEach(h => { if(h && h.Date == null) h.Date = h['Count Date']; if(h && h.Chocolate == null) h.Chocolate = h['Chocolate Name']; });
     if (results.some(r => !Array.isArray(r))) console.warn('stock-count: some lists did not load', results.map(r => Array.isArray(r) ? 'ok' : r));
 
     document.getElementById('countedByList').innerHTML =
@@ -900,9 +903,12 @@ body.sab-on:not([data-skin]){padding-bottom:120px}
       columns: [
         {h:'Date', v:h => fmtDate(h['Date'])},
         {h:'Chocolate', v:h => h['Chocolate']},
+        {h:'Batch', v:h => h['Batch No.'] || ''},
         {h:'System', v:h => h['System Stock'], right:true},
         {h:'Physical', v:h => h['Physical Count'], right:true},
         {h:'Variance', v:h => h['Variance'], right:true},
+        {h:'Reason', v:h => h['Reason'] || ''},
+        {h:'Counted by', v:h => h['Counted By'] || ''},
         {h:'Status', v:h => h['Status']}
       ],
       onChange: () => renderHistory()
