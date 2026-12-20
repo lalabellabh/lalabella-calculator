@@ -66,6 +66,8 @@
     var m = document.createElement('div'); m.id = 'htPrevModal';
     m.innerHTML = '<div class="box"><div class="head"><span>🖨️ Print preview</span>' +
       '<button type="button" class="ht-btn main" id="htDoPrint">🖨️ Print</button>' +
+      '<button type="button" class="ht-btn" id="htDoPdf">📄 Save PDF</button>' +
+      '<button type="button" class="ht-btn" id="htDoXls">📊 Excel</button>' +
       '<button type="button" class="ht-btn" id="htClosePrev">✕ Close</button></div>' +
       '<iframe id="htPrevFrame" title="Print preview"></iframe></div>';
     document.body.appendChild(m);
@@ -75,8 +77,33 @@
     m.querySelector('#htDoPrint').addEventListener('click', function(){
       try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch (e) { alert('Could not open the print dialog.'); }
     });
+    // Dec 20 2026 (Bench: "walang save PDF … at Excel"): the same list as a PDF file or an Excel (.xlsx) file.
+    // Libraries come from cdnjs only the first time they are used.
+    function lib(url, test, done){ if (test()) return done(); var sc = document.createElement('script'); sc.src = url; sc.onload = done; sc.onerror = function(){ alert('Could not load the tool. Check the internet and try again.'); }; document.head.appendChild(sc); }
+    function fname(ext){ return String(LAST.title || 'Lalabella').replace(/[^A-Za-z0-9_-]+/g, '-') + '-' + new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10) + ext; }
+    m.querySelector('#htDoPdf').addEventListener('click', function(){
+      if (!LAST.body) return; var b = this; b.disabled = true; b.textContent = '⏳ Making PDF…';
+      lib('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js', function(){ return !!window.html2pdf; }, function(){
+        var wide = LAST.cols > 7, w = wide ? 1000 : 720;
+        var html = '<div style="width:' + w + 'px;box-sizing:border-box;background:#fff;color:#111;padding:6px 4px;font-family:Arial,sans-serif"><style>' + LAST.css + '</style>' + LAST.body + '</div>';
+        var y0 = window.scrollY; window.scrollTo(0, 0);
+        window.html2pdf().set({ margin: [8, 7, 10, 7], filename: fname('.pdf'), image: { type: 'jpeg', quality: 0.95 }, html2canvas: { scale: 2, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0 },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: wide ? 'landscape' : 'portrait' }, pagebreak: { mode: ['css', 'legacy'], avoid: 'tr' } })
+          .from(html, 'string').save().then(function(){ window.scrollTo(0, y0); b.disabled = false; b.textContent = '📄 Save PDF'; })
+          .catch(function(){ window.scrollTo(0, y0); b.disabled = false; b.textContent = '📄 Save PDF'; alert('Could not make the PDF. Please use Print and choose Save as PDF.'); });
+      });
+    });
+    m.querySelector('#htDoXls').addEventListener('click', function(){
+      if (!LAST.rows) return;
+      lib('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', function(){ return !!window.XLSX; }, function(){
+        var ws = XLSX.utils.aoa_to_sheet([[ 'Lalabella — ' + LAST.title ], [ LAST.sub ], []].concat([LAST.head], LAST.rows));
+        ws['!cols'] = LAST.head.map(function(h, i){ var mx = String(h).length; LAST.rows.forEach(function(r){ mx = Math.max(mx, String(r[i] == null ? '' : r[i]).length); }); return { wch: Math.min(48, mx + 2) }; });
+        var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'History'); XLSX.writeFile(wb, fname('.xlsx'));
+      });
+    });
     modalReady = true;
   }
+  var LAST = {};
 
   function create(opt){
     injectCss();
@@ -194,6 +221,12 @@
         '<table><thead>' + thead + '</thead><tbody>' + tbody + tfoot + '</tbody></table>' +
         '<p class="f">Printed ' + esc(new Date().toLocaleString('en-GB')) + ' · ' + list.length + ' entries</p></body></html>';
 
+      // keep this list for Save PDF / Excel (numbers stay numbers in Excel)
+      var num = function(v){ return (typeof v === 'number') ? v : (v !== '' && v != null && /^-?\d+(\.\d+)?$/.test(String(v).trim()) ? Number(v) : (v == null ? '' : v)); };
+      LAST = { title: opt.title, sub: parts.join(' · '), cols: cols.length, head: cols.map(function(c){ return c.h; }),
+        rows: list.map(function(r){ return cols.map(function(c){ return num(c.v(r)); }); }),
+        css: 'h2{margin:0 0 2px;font-size:18px}p.s{margin:0 0 12px;font-size:11.5px;color:#555}table{width:100%;border-collapse:collapse;font-size:11px}th{border-bottom:2px solid #000;padding:5px 6px}td{border-bottom:1px solid #ddd;padding:4px 6px;vertical-align:top}tr.tot td{border-top:2px solid #000;font-weight:700}p.f{margin-top:12px;font-size:10px;color:#777}',
+        body: doc.slice(doc.indexOf('<body>') + 6, doc.lastIndexOf('</body>')) };
       ensureModal();
       frame.srcdoc = doc;
       document.getElementById('htPrevModal').classList.add('open');
