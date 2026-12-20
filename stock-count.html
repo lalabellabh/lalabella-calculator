@@ -110,8 +110,8 @@
   input:focus, select:focus{ border-color:var(--ink); }
 
   .category-pills{
-    display:flex; gap:6px; overflow-x:auto; padding-bottom:4px;
-    scrollbar-width:none; margin-top:6px;
+    display:flex; flex-wrap:wrap; gap:6px; padding-bottom:4px;   /* Dec 20 2026: wraps, no side scrolling */
+    margin-top:6px;
   }
   .category-pills::-webkit-scrollbar{ display:none; }
   .cat-pill{
@@ -128,6 +128,8 @@
   .count-row.tally-selected{ background:#fdf6e8; box-shadow:inset 3px 0 0 var(--gold); }
   .count-row:first-child{ border-top:none; }
   .count-row-head{ display:flex; justify-content:space-between; align-items:baseline; font-weight:600; font-size:13.5px; }
+  .nis{ font-size:11px; font-weight:700; color:#9a6a00; background:#fff3cf; border:1px solid #ecd48a; border-radius:999px; padding:2px 9px; }
+  .count-row-meta .expInput{ width:auto !important; display:inline-block; margin:2px 4px; padding:4px 7px; border:1px solid var(--line,#ddd); border-radius:8px; font:inherit; font-size:12.5px; background:#fffdf4; }
   .count-row-meta{ font-size:11.5px; color:var(--ink-dim); margin-top:2px; }
   .count-row-variance{ font-size:12px; font-weight:700; margin-top:6px; font-family:'Space Mono',monospace; }
   .pcs-line{ display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-top:8px; font-size:12.5px; color:var(--ink-dim,#6b6170); }
@@ -620,13 +622,15 @@
   async function loadData(){
     const t = Date.now();
     const results = await Promise.all([
-      fetch(API_URL + '?action=getStockableItems&branch=' + currentBranch + '&_ts=' + t).then(r=>r.json()).catch(e=>{ console.error(e); return []; }),
+      fetch(API_URL + '?action=getStockableItems&all=1&branch=' + currentBranch + '&_ts=' + t).then(r=>r.json()).catch(e=>{ console.error(e); return []; }),
       fetch(API_URL + '?action=getCountHistory&branch=' + currentBranch + '&_ts=' + t).then(r=>r.json()).catch(e=>{ console.error(e); return []; }),
       fetch(API_URL + '?action=getReceivedBy&_ts=' + t).then(r=>r.json()).catch(e=>{ console.error(e); return []; })
     ]);
 
     // the server can answer {error:...} (busy / logged out) instead of a list — never crash the page on that
     [stockItems, history, countedByNames] = results.map(r => Array.isArray(r) ? r : []);
+    // in stock first, then by name; chocolates with no stock (Not in system stock) sit with the others of their name
+    stockItems.sort((a, b) => String(a.ChocolateName || '').localeCompare(String(b.ChocolateName || '')) || (a.NotInStock ? 1 : 0) - (b.NotInStock ? 1 : 0));
     if (results.some(r => !Array.isArray(r))) console.warn('stock-count: some lists did not load', results.map(r => Array.isArray(r) ? 'ok' : r));
 
     document.getElementById('countedByList').innerHTML =
@@ -753,9 +757,11 @@
       <div class="count-row" data-idx="${idx}">
         <div class="count-row-head">
           <span>${lbEsc(it.ChocolateName)}</span>
-          <span>System: ${lbEsc(it.SystemStock)} ${lbEsc(it.Unit || '')}</span>
+          <span>${it.NotInStock ? '<span class="nis">Not in system stock</span>' : 'System: ' + lbEsc(it.SystemStock) + ' ' + lbEsc(it.Unit || '')}</span>
         </div>
-        <div class="count-row-meta">${lbEsc(scCode(it) ? 'Code: ' + scCode(it) + ' · ' : '')}Batch: ${lbEsc(it.Batch || '—')} · Expiry: ${lbEsc(fmtDate(it.ExpiryDate))}</div>
+        ${it.NotInStock
+          ? `<div class="count-row-meta">${lbEsc(scCode(it) ? 'Code: ' + scCode(it) + ' · ' : '')}Found it? Type the count and the expiry: <input type="date" class="expInput" value="${enteredCounts[idx] && enteredCounts[idx].exp ? lbEsc(enteredCounts[idx].exp) : ''}"> · a new batch is made when you save</div>`
+          : `<div class="count-row-meta">${lbEsc(scCode(it) ? 'Code: ' + scCode(it) + ' · ' : '')}Batch: ${lbEsc(it.Batch || '—')} · Expiry: ${lbEsc(fmtDate(it.ExpiryDate))}</div>`}
         <div class="count-inputs">
           <div>
             <label>Physical Count ${it.Unit ? `(${lbEsc(it.Unit)})` : ''}</label>
@@ -776,6 +782,9 @@
         <div class="count-row-variance" id="variance-${idx}"></div>
       </div>
     `).join('');
+    el.querySelectorAll('.expInput').forEach(inp => inp.addEventListener('input', () => {
+      const idx = inp.closest('.count-row').dataset.idx; enteredCounts[idx] = enteredCounts[idx] || {}; enteredCounts[idx].exp = inp.value;
+    }));
     el.querySelectorAll('.pcsInput').forEach(inp => inp.addEventListener('input', () => {
       const row = inp.closest('.count-row'), idx = row.dataset.idx, g = Number(inp.dataset.g) || 0, pcs = inp.value === '' ? '' : Math.max(0, Math.round(Number(inp.value) || 0));
       const kg = pcs === '' ? '' : Math.round(pcs * g) / 1000;
@@ -932,8 +941,10 @@
         lines.push({
           chocolateName: item.ChocolateName,
           batch: item.Batch,
-          expiryDate: item.ExpiryDate,
+          expiryDate: item.NotInStock ? ((row.querySelector('.expInput') || {}).value || '') : item.ExpiryDate,
           databaseId: item.DatabaseID,
+          newItem: item.NotInStock ? 1 : undefined,
+          unit: item.Unit,
           systemStock: item.SystemStock,
           physicalCount: Number(physicalInput.value),
           reason: reasonSelect.value

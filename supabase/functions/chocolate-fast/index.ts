@@ -391,6 +391,35 @@ async function saveCountSession(p: Record<string, any>) {
     }
   }
 
+  // Dec 20 2026: a chocolate found on the shelf that has no stock in the system (newItem) gets its own new batch first
+  // (stock 0, the expiry typed in the count), so the count line can point to it; approving the count adds the stock.
+  lines = lines.filter((l: any) => !(l.newItem && !(Number(l.physicalCount) > 0)));
+  for (const l of lines) {
+    if (!l.newItem || l.databaseId) continue;
+    const prefix = branchPrefix(branch);
+    const nextNum = await sbRpc('get_next_chocolate_counter', { counter_key: 'Next Chocolate ID', start_at: 1 });
+    const newID = prefix + '-CHO' + String(nextNum).padStart(6, '0');
+    const d = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
+    const searchPrefix = prefix + '-COUNT-' + d.replace(/-/g, '') + '-';
+    const existing = await sbGet('chocolate_database', `select=batch_no&batch_no=like.${encodeURIComponent(searchPrefix + '*')}`);
+    let maxSeq = 0; existing.forEach((r: any) => { const q = parseInt(String(r.batch_no).slice(searchPrefix.length), 10); if (!isNaN(q) && q > maxSeq) maxSeq = q; });
+    const batch = searchPrefix + String(maxSeq + 1).padStart(2, '0');
+    const name = String(l.chocolateName || '').trim();
+    const item = (await sbGet('chocolate_item_list', `select=product_code,category,brand,grams,standard_price_per_kg&chocolate_name=eq.${encodeURIComponent(name)}`))[0] || {};
+    const prev = (await sbGet('chocolate_database', `select=price_per_kg,price_per_piece,unit&chocolate_name=eq.${encodeURIComponent(name)}&order=id.desc&limit=1`))[0] || {};
+    const unit = l.unit || prev.unit || 'Piece';
+    await sbPost('chocolate_database', [{
+      legacy_id: newID, receive_date: d, delivery_date: d, delivery_note_no: 'STOCK COUNT', supplier: 'Found in stock count',
+      chocolate_name: name, product_code: item.product_code || '', brand: item.brand || '', category: item.category || '', batch_no: batch,
+      expiry_date: /^\d{4}-\d{2}-\d{2}$/.test(String(l.expiryDate || '')) ? l.expiryDate : null, qty_received: 0, qty_used: 0, current_stock: 0, unit,
+      price_per_kg: prev.price_per_kg ?? item.standard_price_per_kg ?? null, price_per_piece: prev.price_per_piece ?? null, total_amount: 0, status: 'GOOD', branch,
+      remarks: 'Found on the shelf during stock count (not in system stock). Stock is added when the count is approved.',
+      created_by: countedBy || '', updated_by: countedBy || '', updated_at: new Date().toISOString(), weight_per_piece: Number(item.grams) > 0 ? Number(item.grams) : null,
+    }]);
+    const made = (await sbGet('chocolate_database', `select=id&legacy_id=eq.${encodeURIComponent(newID)}`))[0];
+    l.databaseId = made ? String(made.id) : ''; l.batch = batch; l.systemStock = 0;
+  }
+
   const rows = lines.map((line: any) => {
     const variance = Number(line.physicalCount) - Number(line.systemStock);
     const status = variance === 0 ? 'Confirmed' : 'Pending Approval';
@@ -911,7 +940,22 @@ Deno.serve(async (req) => {
     if (action === 'getEntries') return json((await sbGet('chocolate_database', 'select=*&order=id.asc')).map(mapDbRow));
     if (action === 'getStockableItems') {
       const rows = await sbGet('chocolate_database', `select=id,chocolate_name,batch_no,expiry_date,current_stock,category,unit&branch=eq.${encodeURIComponent(p.branch)}&current_stock=gt.0`);
-      return json(rows.map((r: any) => ({ ChocolateName: r.chocolate_name, Batch: r.batch_no, ExpiryDate: r.expiry_date, DatabaseID: String(r.id), SystemStock: Number(r.current_stock), Category: r.category || '', Unit: r.unit || '' })));
+      const out: any[] = rows.map((r: any) => ({ ChocolateName: r.chocolate_name, Batch: r.batch_no, ExpiryDate: r.expiry_date, DatabaseID: String(r.id), SystemStock: Number(r.current_stock), Category: r.category || '', Unit: r.unit || '' }));
+      // Dec 20 2026 (Bench: "dapat lahat lalabas para makita at malagyan"): all=1 also lists every chocolate of the Item List
+      // that has no stock in this branch (SystemStock 0, no batch). Counting one makes a new batch on save (see saveCountSession).
+      if (String(p.all || '') === '1') {
+        const have = new Set(rows.map((r: any) => String(r.chocolate_name || '').trim().toLowerCase()));
+        const items = await sbGet('chocolate_item_list', 'select=chocolate_name,category,packaging_type');
+        const last = await sbGet('chocolate_database', 'select=chocolate_name,unit&order=id.desc&limit=3000');
+        const unitOf: Record<string, string> = {};
+        last.forEach((r: any) => { const k = String(r.chocolate_name || '').trim().toLowerCase(); if (k && !unitOf[k] && r.unit) unitOf[k] = r.unit; });
+        items.forEach((it: any) => {
+          const k = String(it.chocolate_name || '').trim().toLowerCase(); if (!k || have.has(k)) return;
+          const pk = String(it.packaging_type || '');
+          out.push({ ChocolateName: it.chocolate_name, Batch: '', ExpiryDate: null, DatabaseID: '', SystemStock: 0, Category: it.category || '', Unit: unitOf[k] || (/piece/i.test(pk) ? 'Piece' : pk || 'Piece'), NotInStock: true });
+        });
+      }
+      return json(out);
     }
     if (action === 'getCountHistory') { let q = 'select=*&order=id.asc'; if (p.branch) q += `&branch=eq.${encodeURIComponent(p.branch)}`; return json((await sbGet('chocolate_stock_count_history', q)).map(mapCountRow)); }
     if (action === 'getPendingApprovals') return json((await sbGet('chocolate_stock_count_history', 'select=*&status=eq.Pending Approval&order=id.asc')).map(mapCountRow));
