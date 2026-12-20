@@ -4,7 +4,9 @@
  * Used by Chocolate Stock Count, Flower Stock Count, Item Inventory (Stock Count) and the Café Stock Room.
  *
  * LBChecklist.open({ title:'Chocolate', branch:'ModaMall', extra:'Expiry'|'Wastage'|'Notes',
- *                    rows:[{ name, code, group, unit, system, photo }] })
+ *                    rows:[{ name, code, group, unit, system, photo, extra, extraSub }] })
+ * Dec 20 2026 (Bench): extra = a value already printed in the Expiry column (e.g. the expiry date from the system),
+ * so the counter only corrects it instead of writing every date by hand. extraSub = small line under it (e.g. batch).
  */
 (function () {
   if (window.LBChecklist) return;
@@ -29,7 +31,7 @@
       if (opt.sort !== 'name' && g !== last) { body += '<tr class="g"><td colspan="' + span + '">' + esc(g) + '</td></tr>'; last = g; }
       no++;
       body += '<tr><td class="c"><span class="bx"></span></td><td class="n">' + no + '</td><td>' + (opt.pics && r.photo ? '<img src="' + esc(r.photo) + '" alt="">' : '') + '<b>' + esc(r.name) + '</b></td><td class="m">' + esc(r.code || '') + '</td><td>' + esc(r.unit || '') + '</td>' +
-        (opt.sys ? '<td class="q">' + esc(n3(r.system)) + '</td>' : '') + '<td class="q w"></td>' + (o.extra ? '<td class="x"></td>' : '') + '<td class="x"></td></tr>';
+        (opt.sys ? '<td class="q">' + esc(n3(r.system)) + '</td>' : '') + '<td class="q w"></td>' + (o.extra ? '<td class="x">' + (r.extra ? '<b>' + esc(r.extra) + '</b>' + (r.extraSub ? '<div class="xs">' + esc(r.extraSub) + '</div>' : '') : '') + '</td>' : '') + '<td class="x"></td></tr>';
     });
     for (var i = 0; i < opt.blank; i++) body += '<tr><td class="c"><span class="bx"></span></td><td class="n">＋</td><td></td><td></td><td></td>' + (opt.sys ? '<td></td>' : '') + '<td class="w"></td>' + (o.extra ? '<td></td>' : '') + '<td></td></tr>';
     return '<!doctype html><html><head><meta charset="utf-8"><title>' + esc(o.title) + ' checklist · ' + esc(o.branch || '') + '</title><style>' +
@@ -38,7 +40,7 @@
       '.lines{display:flex;gap:18px;font-size:12px;margin:6px 0 10px}.lines span{flex:1;border-bottom:1px solid #000;padding-bottom:2px}' +
       'table{width:100%;border-collapse:collapse}thead{display:table-header-group}th,td{border:1px solid #555;padding:4px 5px;vertical-align:middle}th{background:#eee;font-size:10.5px;text-transform:uppercase;letter-spacing:.03em}' +
       'tr{page-break-inside:avoid}td{height:' + (opt.pics ? 15 : 8.5) + 'mm}.g td{background:#f4f4f4;font-weight:700;height:auto;padding:5px;font-size:11px;letter-spacing:.04em;text-transform:uppercase}' +
-      '.c{width:8mm;text-align:center}.n{width:8mm;text-align:center;color:#555}.q{width:19mm;text-align:center}.w{background:#fffdf2}.x{width:24mm}.m{font-family:monospace;font-size:10.5px;width:24mm}' +
+      '.c{width:8mm;text-align:center}.n{width:8mm;text-align:center;color:#555}.q{width:19mm;text-align:center}.w{background:#fffdf2}.x{width:24mm}.xs{font-size:9px;color:#555;margin-top:1px}.m{font-family:monospace;font-size:10.5px;width:24mm}' +
       '.bx{display:inline-block;width:4.2mm;height:4.2mm;border:1.4px solid #000;border-radius:1mm}img{width:13mm;height:13mm;object-fit:cover;float:left;margin-right:6px;border:1px solid #999}' +
       '.foot{display:flex;gap:30px;margin-top:16px;font-size:12px}.foot div{flex:1}.foot span{display:block;border-bottom:1px solid #000;height:20px;margin-top:4px}' +
       '@media screen{body{padding:14mm;max-width:210mm;margin:0 auto}}' +

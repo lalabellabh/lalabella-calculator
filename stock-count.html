@@ -1169,7 +1169,7 @@
 
 
 <script src="joyboy-bubble.js"></script>
-<script src="shared/print-checklist.js?v=1"></script>
-<script>document.getElementById('ckBtn').addEventListener('click', function(){ LBChecklist.open({ title:'Chocolate', branch:currentBranch, extra:'Expiry', hint:'pick the branch first', rows:(stockItems || []).map(function(it){ return { name:it.ChocolateName, code:(typeof SC_CODES !== 'undefined' && SC_CODES[String(it.ChocolateName || '').trim().toLowerCase()]) || '', group:it.Category || 'Other', unit:it.Unit, system:it.SystemStock }; }) }); });</script>
+<script src="shared/print-checklist.js?v=2"></script>
+<script>document.getElementById('ckBtn').addEventListener('click', function(){ LBChecklist.open({ title:'Chocolate', branch:currentBranch, extra:'Expiry', hint:'pick the branch first', rows:(stockItems || []).map(function(it){ return { name:it.ChocolateName, code:(typeof SC_CODES !== 'undefined' && SC_CODES[String(it.ChocolateName || '').trim().toLowerCase()]) || '', group:it.Category || 'Other', unit:it.Unit, system:it.SystemStock, extra:it.ExpiryDate ? fmtDate(it.ExpiryDate) : '', extraSub:it.Batch ? 'Batch ' + it.Batch : '' }; }) }); });</script>
 </body>
 </html>
