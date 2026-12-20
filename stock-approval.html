@@ -151,6 +151,10 @@
 
   <div class="card pending-card">
     <div class="card-title">Pending Approvals <span id="pendingCount" style="color:var(--rust); font-family:'Space Mono',monospace;"></span></div>
+    <div id="approveAllRow" style="display:none;margin:4px 0 10px;gap:8px;flex-wrap:wrap;align-items:center">
+      <button class="action-btn approve" id="approveAllBtn" style="font-weight:800">✅ Approve all</button>
+      <span id="approveAllMsg" style="font-size:12.5px;color:var(--ink-dim)"></span>
+    </div>
     <div id="pendingList"></div>
   </div>
 
@@ -321,6 +325,8 @@
   function renderPending(){
     const el = document.getElementById('pendingList');
     document.getElementById('pendingCount').textContent = pending.length > 0 ? `(${pending.length})` : '';
+    document.getElementById('approveAllRow').style.display = pending.length > 1 ? 'flex' : 'none';
+    document.getElementById('approveAllBtn').textContent = '✅ Approve all (' + pending.length + ')';
     if(pending.length === 0){
       el.innerHTML = '<div class="empty-note">No pending approvals right now.</div>';
       return;
@@ -381,6 +387,29 @@
       row.querySelectorAll('.action-btn').forEach(b => b.disabled = false);
     }
   }
+
+  // Dec 20 2026 (Bench: "save all kung sabay-sabay … sa approval"): approve every pending count in one go, one by one
+  // on the server (same approveCount as the single button, so each still makes its adjustment log). Stops on an error.
+  document.getElementById('approveAllBtn').addEventListener('click', async ()=>{
+    const list = pending.slice(), btn = document.getElementById('approveAllBtn'), msg = document.getElementById('approveAllMsg');
+    if(!list.length) return;
+    const branches = [...new Set(list.map(p => p['Branch'] || '—'))].join(', ');
+    if(!confirm('Approve all ' + list.length + ' counts (' + branches + ')?\n\nThe stock of each batch changes to the counted amount. Check the list first.')) return;
+    btn.disabled = true; let ok = 0, fail = '';
+    for(const p of list){
+      msg.textContent = 'Approving ' + (ok + 1) + ' of ' + list.length + '…';
+      try{
+        const res = await fetch(`${API_URL}?action=approveCount&countId=${encodeURIComponent(p['Count ID'])}&approvedBy=`);
+        let d = {}; try{ d = await res.json(); }catch(_){ d = { error: 'No answer from the server.' }; }
+        if(d && d.error){ fail = (p['Chocolate Name'] || p['Count ID']) + ': ' + d.error; break; }
+        ok++;
+      }catch(e){ fail = (p['Chocolate Name'] || p['Count ID']) + ': connection problem'; break; }
+    }
+    msg.textContent = ok + ' approved' + (fail ? ' · stopped at ' + fail : ' ✓');
+    if(ok){ showStamp('APPROVED', 'approved'); playStampSound(true); }
+    btn.disabled = false;
+    setTimeout(()=> loadData(), 700);
+  });
 
   document.getElementById('refreshBtn').addEventListener('click', async ()=>{
     const btn = document.getElementById('refreshBtn');
