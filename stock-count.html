@@ -631,6 +631,7 @@
     [stockItems, history, countedByNames] = results.map(r => Array.isArray(r) ? r : []);
     // in stock first, then by name; chocolates with no stock (Not in system stock) sit with the others of their name
     stockItems.sort((a, b) => String(a.ChocolateName || '').localeCompare(String(b.ChocolateName || '')) || (a.NotInStock ? 1 : 0) - (b.NotInStock ? 1 : 0));
+    enteredCounts = {};   // new list (branch change / after save): typed counts belong to the old list's rows
     if (results.some(r => !Array.isArray(r))) console.warn('stock-count: some lists did not load', results.map(r => Array.isArray(r) ? 'ok' : r));
 
     document.getElementById('countedByList').innerHTML =
@@ -930,26 +931,31 @@
   // Shared by Save, Print, and Share — collects whatever has a Physical
   // Count typed in right now, straight from the live DOM.
   function collectCountLines(){
-    const rows = document.querySelectorAll('.count-row');
+    // Dec 20 2026 (Bench: "bakit ung iba di ko makita para ma-print ng sabay-sabay"): read EVERY typed count, not only the
+    // rows on screen. Before, a category filter or search hid rows from the DOM and their counts were left out of
+    // Save / Print / WhatsApp. enteredCounts keeps what was typed for each item (physical, reason, expiry).
+    document.querySelectorAll('.count-row').forEach(row => {      // the rows on screen are the freshest: copy them in first
+      const idx = row.dataset.idx, ph = row.querySelector('.physicalInput'), rs = row.querySelector('.reasonSelect'), ex = row.querySelector('.expInput');
+      enteredCounts[idx] = enteredCounts[idx] || {};
+      enteredCounts[idx].physical = ph ? ph.value : enteredCounts[idx].physical;
+      if(rs) enteredCounts[idx].reason = rs.value;
+      if(ex) enteredCounts[idx].exp = ex.value;
+    });
     const lines = [];
-    rows.forEach(row=>{
-      const idx = Number(row.dataset.idx);
-      const physicalInput = row.querySelector('.physicalInput');
-      const reasonSelect = row.querySelector('.reasonSelect');
-      if(physicalInput.value !== ''){
-        const item = stockItems[idx];
-        lines.push({
-          chocolateName: item.ChocolateName,
-          batch: item.Batch,
-          expiryDate: item.NotInStock ? ((row.querySelector('.expInput') || {}).value || '') : item.ExpiryDate,
-          databaseId: item.DatabaseID,
-          newItem: item.NotInStock ? 1 : undefined,
-          unit: item.Unit,
-          systemStock: item.SystemStock,
-          physicalCount: Number(physicalInput.value),
-          reason: reasonSelect.value
-        });
-      }
+    stockItems.forEach((item, idx) => {
+      const e = enteredCounts[idx];
+      if(!e || e.physical === undefined || e.physical === '' || isNaN(Number(e.physical))) return;
+      lines.push({
+        chocolateName: item.ChocolateName,
+        batch: item.Batch,
+        expiryDate: item.NotInStock ? (e.exp || '') : item.ExpiryDate,
+        databaseId: item.DatabaseID,
+        newItem: item.NotInStock ? 1 : undefined,
+        unit: item.Unit,
+        systemStock: item.SystemStock,
+        physicalCount: Number(e.physical),
+        reason: e.reason || ''
+      });
     });
     return lines;
   }
