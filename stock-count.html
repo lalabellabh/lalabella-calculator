@@ -130,6 +130,9 @@
   .count-row-head{ display:flex; justify-content:space-between; align-items:baseline; font-weight:600; font-size:13.5px; }
   .count-row-meta{ font-size:11.5px; color:var(--ink-dim); margin-top:2px; }
   .count-row-variance{ font-size:12px; font-weight:700; margin-top:6px; font-family:'Space Mono',monospace; }
+  .pcs-line{ display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-top:8px; font-size:12.5px; color:var(--ink-dim,#6b6170); }
+  .pcs-line .pcsInput{ width:86px; padding:7px 9px; border:1px solid var(--line,#ddd); border-radius:9px; font:inherit; font-size:14px; background:#fffdf4; color:var(--ink,#222); }
+  .pcs-line b{ color:var(--ink,#222); }
   /* The items list can run to 30+ rows on a full category — a fixed-
      height scroll box keeps the Save/Print buttons reachable without
      endless scrolling past every item first. */
@@ -557,7 +560,8 @@
     const unit = stockItems[idx]?.Unit || '';
     const diff = Number(input.value) - Number(stockItems[idx]?.SystemStock || 0);
     const sign = diff > 0 ? '+' : '';
-    out.textContent = 'Variance: ' + sign + diff.toFixed(3).replace(/\.?0+$/, '') + (unit ? ' ' + unit : '');
+    const g = stockItems[idx] ? scGrams(stockItems[idx]) : 0;
+    out.textContent = 'Variance: ' + sign + diff.toFixed(3).replace(/\.?0+$/, '') + (unit ? ' ' + unit : '') + (g && diff !== 0 ? ' (≈ ' + sign + Math.round(diff * 1000 / g) + ' pcs)' : '');
     out.className = 'count-row-variance' + (diff === 0 ? ' ok' : ' warn');
   }
 
@@ -650,14 +654,18 @@
 
   /* ---------- Find a chocolate by barcode / code / name / batch (camera, scanner gun or typing) ---------- */
   var SC_CODES = {};   // chocolate name (lower case) -> product code (what the barcode holds)
+  var SC_GRAMS = {};   // chocolate name (lower case) -> grams per piece (catalog), for counting Kg items in pieces
   async function scLoadCodes(){
     try{
       const items = await (await fetch(API_URL + '?action=getItems&_ts=' + Date.now())).json();
-      const m = {}; (Array.isArray(items) ? items : []).forEach(it => { const n = String(it['Chocolate Name'] || it.ChocolateName || '').trim().toLowerCase(); const c = String(it['Product Code'] || '').trim(); if(n && c) m[n] = c; });
-      SC_CODES = m; renderItems();
+      const m = {}, gm = {}; (Array.isArray(items) ? items : []).forEach(it => { const n = String(it['Chocolate Name'] || it.ChocolateName || '').trim().toLowerCase(); const c = String(it['Product Code'] || '').trim(); if(n && c) m[n] = c; const g = Number(it['Grams']) || 0; if(n && g > 0) gm[n] = g; });
+      SC_CODES = m; SC_GRAMS = gm; renderItems();
     }catch(e){ console.warn('[stock count] codes not loaded', e); }
   }
   function scCode(it){ return SC_CODES[String(it.ChocolateName || '').trim().toLowerCase()] || ''; }
+  // Dec 20 2026 (Bench: "pano ko malalagay kung pieces, kg, can… me mga pieces nalang"): a Kg item can be counted in
+  // pieces; pieces × grams per piece (Chocolate Item List) / 1000 = Kg, written into Physical Count.
+  function scGrams(it){ return String(it.Unit || '').toLowerCase() === 'kg' ? (SC_GRAMS[String(it.ChocolateName || '').trim().toLowerCase()] || 0) : 0; }
   function scHay(it){ return [it.ChocolateName, scCode(it), it.Batch, it.Category].join(' ').toLowerCase(); }
   function scFind(raw){
     const q = String(raw || '').trim(); if(!q) return;
@@ -757,9 +765,25 @@
             </select>
           </div>
         </div>
+        ${scGrams(it) ? `<div class="pcs-line">Only pieces? Count them: <input type="number" min="0" step="1" class="pcsInput" data-g="${scGrams(it)}" placeholder="pcs" value="${enteredCounts[idx] && enteredCounts[idx].pcs ? lbEsc(enteredCounts[idx].pcs) : ''}"> pcs × ${scGrams(it)} g = <b class="pcsKg">${enteredCounts[idx] && enteredCounts[idx].pcs ? (Math.round(enteredCounts[idx].pcs * scGrams(it)) / 1000) + ' Kg' : '— Kg'}</b></div>` : ''}
         <div class="count-row-variance" id="variance-${idx}"></div>
       </div>
     `).join('');
+    el.querySelectorAll('.pcsInput').forEach(inp => inp.addEventListener('input', () => {
+      const row = inp.closest('.count-row'), idx = row.dataset.idx, g = Number(inp.dataset.g) || 0, pcs = inp.value === '' ? '' : Math.max(0, Math.round(Number(inp.value) || 0));
+      const kg = pcs === '' ? '' : Math.round(pcs * g) / 1000;
+      const phys = document.getElementById('physical-' + idx);
+      phys.value = kg === '' ? '' : kg;
+      row.querySelector('.pcsKg').textContent = kg === '' ? '— Kg' : kg + ' Kg';
+      enteredCounts[idx] = enteredCounts[idx] || {};
+      enteredCounts[idx].physical = phys.value; enteredCounts[idx].pcs = pcs;
+      updateGarden(); updateRowVariance(row);
+    }));
+    // typing Kg by hand after using pieces: the pieces box no longer applies
+    el.querySelectorAll('.physicalInput').forEach(input => input.addEventListener('input', () => {
+      const row = input.closest('.count-row'), p = row.querySelector('.pcsInput');
+      if(p && p.value !== ''){ p.value = ''; row.querySelector('.pcsKg').textContent = '— Kg'; const i = row.dataset.idx; if(enteredCounts[i]) enteredCounts[i].pcs = ''; }
+    }));
     el.querySelectorAll('.physicalInput').forEach(input=>input.addEventListener('input', updateGarden));
     el.querySelectorAll('.physicalInput').forEach(input=>input.addEventListener('input', ()=>updateRowVariance(input.closest('.count-row'))));
     // Keep what's typed even if the category filter or search changes
