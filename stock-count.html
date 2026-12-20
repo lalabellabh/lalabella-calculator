@@ -195,7 +195,10 @@
 /* ===== Dec 20 2026 (Bench: "ang liit ng space para makita ung mga chocolate … alisin na natin ung design sa kabila"):
    the garden panel is gone (hidden), the list uses the full width, two chocolates per line on a wide screen,
    no small scroll box (the page scrolls), and a smaller Session Info box. ===== */
-.count-layout{display:block!important}
+.count-layout{grid-template-columns:minmax(0,1fr)!important}
+/* the bottom action bar gets its own strip: the list ends above it, so it never covers a chocolate */
+body.sab-on[data-skin] .wrap{padding-bottom:74px!important}
+body.sab-on:not([data-skin]){padding-bottom:120px}
 .items-grid{margin:10px 0 14px}
 @media (min-width:980px){ .items-grid{display:grid;grid-template-columns:1fr 1fr;column-gap:18px} .items-grid .empty-note{grid-column:1/-1} }
 .items-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
@@ -336,7 +339,7 @@
 
 <meta name="lb-theme-keep" content=".wrap, .modal-overlay, .gbg">
 <link rel="stylesheet" href="shared/glass-skin.css">
-<script src="shared/glass-skin.js?v=3"></script>
+<script src="shared/glass-skin.js?v=4"></script>
 </head>
 <body>
 
@@ -415,7 +418,7 @@
     <div id="categoryPills" class="category-pills"></div>
     <div id="itemsList" class="items-grid"></div>
     <button class="submit-btn" id="saveBtn">Save Count Session</button>
-    <button class="print-btn" id="printBtn">🖨️ Print Count Sheet</button>
+    <button class="print-btn" id="printBtn">🖨️ Preview / Print / PDF</button>
     <button class="print-btn" id="ckBtn">🧾 Print checklist</button>
     <button class="print-btn" id="shareBtn" style="display:none;">📤 Send to WhatsApp</button>
   </div>
@@ -993,11 +996,59 @@
     }).join('');
   }
 
+  // Dec 20 2026 (Bench: "wala pa ring preview para sa stock count"): Print Count Sheet opens a PREVIEW first
+  // (every typed count, all categories), with Print and Save as PDF buttons. Nothing is saved by this.
+  function scSheetHtml(lines){
+    const e = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
+    const n3 = v => (Math.round(Number(v) * 1000) / 1000).toString();
+    const by = document.getElementById('fCountedBy').value.trim() || '—', dt = document.getElementById('fCountDate').value;
+    const dts = dt ? new Date(dt + 'T12:00:00').toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric' }) : '—';
+    const sorted = lines.slice().sort((a, b) => String(a.chocolateName).localeCompare(String(b.chocolateName)));
+    let ok = 0, off = 0;
+    const rows = sorted.map((l, i) => {
+      const v = Math.round((Number(l.physicalCount) - Number(l.systemStock)) * 1000) / 1000; if(v === 0) ok++; else off++;
+      return '<tr><td class="n">' + (i + 1) + '</td><td><b>' + e(l.chocolateName) + '</b>' + (l.newItem ? ' <span class="new">new batch</span>' : '') + '</td><td class="m">' + e(l.batch || (l.newItem ? '(made on save)' : '—')) + '</td><td>' + e(l.expiryDate ? fmtDate(l.expiryDate) : '—') + '</td><td>' + e(l.unit || '') + '</td>' +
+        '<td class="q">' + n3(l.systemStock) + '</td><td class="q"><b>' + n3(l.physicalCount) + '</b></td><td class="q ' + (v === 0 ? 'ok' : v > 0 ? 'up' : 'dn') + '">' + (v > 0 ? '+' : '') + n3(v) + '</td><td>' + e(l.reason || '') + '</td></tr>';
+    }).join('');
+    return '<!doctype html><html><head><meta charset="utf-8"><title>Chocolate Stock Count · ' + e(currentBranch) + ' · ' + e(dts) + '</title><style>' +
+      '@page{size:A4;margin:12mm 10mm}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#000;margin:0;padding:14mm;font-size:11.5px;background:#fff}' +
+      'h1{font-size:19px;margin:0 0 4px}.meta{display:flex;flex-wrap:wrap;gap:18px;font-size:12.5px;border-bottom:2px solid #000;padding-bottom:7px;margin-bottom:8px}' +
+      '.sum{display:flex;gap:10px;margin:0 0 10px;font-size:12px}.sum span{border:1px solid #999;border-radius:12px;padding:3px 10px}' +
+      'table{width:100%;border-collapse:collapse}thead{display:table-header-group}th,td{border:1px solid #666;padding:5px 6px;vertical-align:middle;text-align:left}th{background:#eee;font-size:10.5px;text-transform:uppercase}' +
+      'tr{page-break-inside:avoid}.n{width:7mm;text-align:center;color:#555}.m{font-family:monospace;font-size:10px}.q{text-align:right;white-space:nowrap}.ok{color:#1f7a49}.up{color:#1f5fa8}.dn{color:#c5483a}' +
+      '.new{font-size:9.5px;background:#fff3cf;border:1px solid #e0c46a;border-radius:8px;padding:0 5px;font-weight:400}' +
+      '.foot{display:flex;gap:30px;margin-top:22px;font-size:12px}.foot div{flex:1}.foot span{display:block;border-bottom:1px solid #000;height:22px;margin-top:4px}' +
+      '@media print{body{padding:0}}</style></head><body>' +
+      '<h1>Lalabella — Chocolate Stock Count</h1><div class="meta"><span>Branch: <b>' + e(currentBranch) + '</b></span><span>Count date: <b>' + e(dts) + '</b></span><span>Counted by: <b>' + e(by) + '</b></span><span>Not saved yet</span></div>' +
+      '<div class="sum"><span><b>' + lines.length + '</b> counted</span><span class="ok"><b>' + ok + '</b> match</span><span class="dn"><b>' + off + '</b> with variance</span></div>' +
+      '<table><thead><tr><th>#</th><th>Chocolate</th><th>Batch</th><th>Expiry</th><th>Unit</th><th>System</th><th>Counted</th><th>Variance</th><th>Reason</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      '<div class="foot"><div>Counted by (sign)<span></span></div><div>Checked by (sign)<span></span></div><div>Approved by<span></span></div></div></body></html>';
+  }
+  function scPreview(lines){
+    let m = document.getElementById('scPrevModal');
+    if(!m){
+      m = document.createElement('div'); m.id = 'scPrevModal';
+      m.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(30,20,25,.55);display:flex;flex-direction:column;align-items:center;padding:14px;gap:10px';
+      m.innerHTML = '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button type="button" data-a="print" style="border:0;border-radius:999px;padding:11px 18px;font:800 14px system-ui;color:#fff;background:#2f7a4f;cursor:pointer">🖨️ Print</button>' +
+        '<button type="button" data-a="pdf" style="border:0;border-radius:999px;padding:11px 18px;font:800 14px system-ui;color:#fff;background:#9e2f4a;cursor:pointer">📄 Save as PDF</button>' +
+        '<button type="button" data-a="x" style="border:0;border-radius:999px;padding:11px 18px;font:800 14px system-ui;color:#2a2024;background:#fff;cursor:pointer">✕ Close</button></div>' +
+        '<div style="font:12px system-ui;color:#fff">Save as PDF: in the print window choose “Save as PDF” as the printer.</div>' +
+        '<iframe style="flex:1;width:min(900px,100%);border:0;border-radius:10px;background:#fff;box-shadow:0 20px 50px rgba(0,0,0,.35)"></iframe>';
+      document.body.appendChild(m);
+      m.addEventListener('click', ev => {
+        const a = ev.target.getAttribute && ev.target.getAttribute('data-a'); if(!a) return;
+        if(a === 'x'){ m.style.display = 'none'; return; }
+        const f = m.querySelector('iframe'); try{ f.contentWindow.focus(); f.contentWindow.print(); }catch(err){ alert('Could not open the print window.'); }
+      });
+    }
+    m.querySelector('iframe').srcdoc = scSheetHtml(lines);
+    m.style.display = 'flex';
+  }
   document.getElementById('printBtn').addEventListener('click', ()=>{
     const lines = collectCountLines();
     if(lines.length === 0){ alert('No Physical Count entered yet.'); return; }
     populateCountPrintView(lines);
-    window.print();
+    scPreview(lines);
   });
 
   const shareBtn = document.getElementById('shareBtn');
@@ -1247,7 +1298,7 @@
   function n(){ try{ return collectCountLines().length; }catch(e){ return 0; } }
   // Dec 20 2026 (Bench: "nasaan ung sa pinaka baba"): the bar is always there while the list is long, so Print / PDF,
   // Checklist and Save all never need a scroll to the very bottom.
-  function paint(){ var k = n(); txt.textContent = k + (k === 1 ? ' item counted' : ' items counted'); bar.style.display = (typeof stockItems !== 'undefined' && stockItems.length) && !seen ? 'flex' : 'none';
+  function paint(){ var k = n(); txt.textContent = k + (k === 1 ? ' item counted' : ' items counted'); var on = (typeof stockItems !== 'undefined' && stockItems.length) && !seen; bar.style.display = on ? 'flex' : 'none'; document.body.classList.toggle('sab-on', !!(typeof stockItems !== 'undefined' && stockItems.length));
     document.getElementById('saveAllBtn').disabled = !k; document.getElementById('saveAllBtn').style.opacity = k ? '1' : '.5';
     if(!save.disabled && !/Saving/i.test(save.textContent)) save.textContent = k ? 'Save all counts (' + k + ')' : 'Save Count Session'; }
   try{ new IntersectionObserver(function(es){ es.forEach(function(e){ seen = e.isIntersecting; }); paint(); }, { threshold: 0.5 }).observe(save); }catch(e){}
