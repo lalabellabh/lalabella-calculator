@@ -378,6 +378,12 @@
         <datalist id="countedByList"></datalist>
       </div>
     </div>
+    <script src="shared/multi-name.js?v=1"></script>
+    <script>
+      // Dec 20 2026 (Bench): Count Date fills itself with today (Bahrain); Counted By = tick everyone who counted.
+      (function(){ var d = document.getElementById('fCountDate'); if(d && !d.value) d.value = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
+        if(window.LBMultiName) LBMultiName.attach('fCountedBy', { placeholder:'Pick who counted…' }); })();
+    </script>
   </div>
 
   <div class="card">
@@ -625,6 +631,7 @@
 
     document.getElementById('countedByList').innerHTML =
       countedByNames.map(n => `<option value="${lbEsc(n)}"></option>`).join('');
+    if(window.LBMultiName) LBMultiName.names('fCountedBy', countedByNames);
 
     activeCategory = null;
     itemSearchText = '';
@@ -1000,6 +1007,7 @@
 
     if(!countDate || !countedBy){
       alert('Count date and Counted By are required.');
+      if(!countedBy && window.LBMultiName) LBMultiName.open('fCountedBy');
       return;
     }
 
@@ -1028,7 +1036,7 @@
         alert(d.error);
       } else {
         playJazzClose();
-        document.getElementById('fCountedBy').value = '';
+        if(window.LBMultiName) LBMultiName.set('fCountedBy', ''); else document.getElementById('fCountedBy').value = '';
         await loadData();
       }
     }catch(e){
