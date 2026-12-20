@@ -6,7 +6,7 @@
   var PAGES = {
     'chocolate-receiving': { cols: 'minmax(0,1.05fr) minmax(0,1fr) minmax(0,.8fr)', place: { '.receiving-layout > .card:first-child': ['1'], '#historyList': ['2'], '.pulse-card': ['3'] } },
     'chocolate-release': { cols: 'minmax(0,1.1fr) minmax(0,1fr) minmax(0,.75fr)', col: ['.release-main'], place: { '.release-main': ['1', '2'], '.release-visual': ['3', '2'], '#historyList': ['2', '2'] } },
-    'stock-count': { cols: 'minmax(0,1.15fr) minmax(0,.85fr)', col: ['.count-layout > div:first-child'], place: { '.count-layout > div:first-child': ['1', '2'], '.count-garden': ['2', '2'] } },
+    'stock-count': { cols: 'minmax(0,1fr)' },   /* Dec 20 2026: garden panel removed, the count list uses the full width (Bench) */
     'stock-approval': { cols: 'minmax(0,1fr) minmax(0,1fr)' },
     'initial-stock': { cols: 'minmax(0,1fr) minmax(0,1fr)' },
     'chocolate-arrangements': { cols: 'minmax(0,.9fr) minmax(0,1.1fr)', stack: [['.scan-hero', '#scanResultCard', '#arrName'], 1], place: { '#arrGrid': ['2', '2'] } },

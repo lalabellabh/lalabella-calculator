@@ -192,6 +192,18 @@
   .status-rejected{ background:#f6e0e0; color:#7a2020; }
   .status-recount{ background:#fbe6d9; color:#c05a1f; }
 
+/* ===== Dec 20 2026 (Bench: "ang liit ng space para makita ung mga chocolate … alisin na natin ung design sa kabila"):
+   the garden panel is gone (hidden), the list uses the full width, two chocolates per line on a wide screen,
+   no small scroll box (the page scrolls), and a smaller Session Info box. ===== */
+.count-layout{display:block!important}
+.items-grid{margin:10px 0 14px}
+@media (min-width:980px){ .items-grid{display:grid;grid-template-columns:1fr 1fr;column-gap:18px} .items-grid .empty-note{grid-column:1/-1} }
+.items-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.sc-stats{display:flex!important;gap:6px;margin:0!important}
+.sc-stats .g-stat{padding:5px 12px!important;min-width:0;display:flex;align-items:baseline;gap:5px;border-radius:999px}
+.sc-stats .g-stat b{font-size:15px!important}.sc-stats .g-stat small{font-size:10.5px}
+.sc-session{padding-top:12px!important;padding-bottom:12px!important}
+.sc-session .card-title{margin-bottom:6px!important;font-size:15px}
 /* ===== Stock Count Garden redesign — keeps the original wind background ===== */
 @media (min-width:900px){
   .wrap{max-width:1180px;padding:28px 28px 60px}
@@ -324,7 +336,7 @@
 
 <meta name="lb-theme-keep" content=".wrap, .modal-overlay, .gbg">
 <link rel="stylesheet" href="shared/glass-skin.css">
-<script src="shared/glass-skin.js"></script>
+<script src="shared/glass-skin.js?v=3"></script>
 </head>
 <body>
 
@@ -367,7 +379,7 @@
 
   <div class="count-layout">
   <div>
-  <div class="card">
+  <div class="card sc-session">
     <div class="card-title">Session Info</div>
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
       <div>
@@ -389,14 +401,19 @@
   </div>
 
   <div class="card">
-    <div class="card-title">Items to Count</div>
+    <div class="items-head"><div class="card-title" style="margin:0">Items to Count</div>
+    <div class="garden-stats sc-stats">
+      <div class="g-stat"><b id="gItems">0</b><small>Items</small></div>
+      <div class="g-stat"><b id="gCounted">0</b><small>Counted</small></div>
+      <div class="g-stat"><b id="gVariance">0</b><small>Variance</small></div>
+    </div></div>
     <label>Search Chocolate</label>
     <div class="sc-search"><input type="text" id="fItemSearch" placeholder="Name, barcode / code, or batch… (scanner gun: scan + Enter)" autocomplete="off" /><button type="button" class="sc-scan" id="scMicBtn" title="Say the chocolate and the count — e.g. pistachio walnut 1.2">🎤</button><button type="button" class="sc-scan" id="scScanBtn" title="Scan barcode with camera">📷</button></div>
     <div class="sc-msg" id="scMsg"></div>
     <div class="scanner-modal" id="scScanModal"><video id="scScanVideo" autoplay playsinline muted></video><div class="scanner-hint">Point the camera at the chocolate barcode</div><button class="close-scan" id="scScanClose" type="button">Cancel</button></div>
     <label>Category</label>
     <div id="categoryPills" class="category-pills"></div>
-    <div id="itemsList" class="items-scroll"></div>
+    <div id="itemsList" class="items-grid"></div>
     <button class="submit-btn" id="saveBtn">Save Count Session</button>
     <button class="print-btn" id="printBtn">🖨️ Print Count Sheet</button>
     <button class="print-btn" id="ckBtn">🧾 Print checklist</button>
@@ -409,7 +426,7 @@
   </div>
   </div>
 
-  <div class="card count-garden">
+  <div class="card count-garden" style="display:none" aria-hidden="true">
     <div class="garden-head">
       <h2 class="garden-title">Stock Count Garden</h2>
       <span class="garden-badge">COUNT PULSE</span>
@@ -427,11 +444,6 @@
       </div>
     </div>
     <div class="garden-caption"><strong id="tallySelectedName">Tap a row below to select it</strong><span id="tallyHint">Then tap the flower to count — it adds up and saves automatically when you pause.</span></div>
-    <div class="garden-stats">
-      <div class="g-stat"><b id="gItems">0</b><small>Items</small></div>
-      <div class="g-stat"><b id="gCounted">0</b><small>Counted</small></div>
-      <div class="g-stat"><b id="gVariance">0</b><small>Variance</small></div>
-    </div>
   </div>
 </div>
 
