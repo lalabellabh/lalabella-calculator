@@ -1219,6 +1219,27 @@
 
 <script src="joyboy-bubble.js"></script>
 <script src="shared/print-checklist.js?v=2"></script>
+<!-- Dec 20 2026 (Bench: "lagyan mo save all kung sabay-sabay"): a Save all bar that follows you while counting.
+     It shows how many items are typed (in every category) and presses the same Save Count Session. -->
+<div id="saveAllBar" style="display:none;position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:90;align-items:center;gap:10px;background:#fff;border:1px solid #eadfe3;border-radius:999px;padding:7px 8px 7px 16px;box-shadow:0 10px 30px rgba(0,0,0,.18);font:600 13.5px 'Space Grotesk',system-ui,sans-serif;color:#2a2024">
+  <span id="saveAllTxt">0 counted</span>
+  <button type="button" id="saveAllBtn" style="border:0;border-radius:999px;padding:10px 18px;font:800 14px 'Space Grotesk',system-ui,sans-serif;color:#fff;background:linear-gradient(135deg,#2f9a5f,#1f7a49);cursor:pointer">✅ Save all</button>
+</div>
+<script>
+(function(){
+  var bar = document.getElementById('saveAllBar'), txt = document.getElementById('saveAllTxt'), save = document.getElementById('saveBtn'), seen = false;
+  function n(){ try{ return collectCountLines().length; }catch(e){ return 0; } }
+  function paint(){ var k = n(); txt.textContent = k + (k === 1 ? ' item counted' : ' items counted'); bar.style.display = k && !seen ? 'flex' : 'none';
+    if(!save.disabled && !/Saving/i.test(save.textContent)) save.textContent = k ? 'Save all counts (' + k + ')' : 'Save Count Session'; }
+  try{ new IntersectionObserver(function(es){ es.forEach(function(e){ seen = e.isIntersecting; }); paint(); }, { threshold: 0.5 }).observe(save); }catch(e){}
+  document.addEventListener('input', function(e){ if(e.target.closest && e.target.closest('.count-row')) setTimeout(paint, 0); });
+  document.addEventListener('change', function(e){ if(e.target.closest && e.target.closest('.count-row')) setTimeout(paint, 0); });
+  document.addEventListener('keyup', function(e){ if(e.target.classList && e.target.classList.contains('addInput')) setTimeout(paint, 0); });
+  document.addEventListener('focusout', function(){ setTimeout(paint, 0); });
+  document.getElementById('saveAllBtn').onclick = function(){ save.click(); };
+  setInterval(paint, 2000);
+})();
+</script>
 <script>document.getElementById('ckBtn').addEventListener('click', function(){ LBChecklist.open({ title:'Chocolate', branch:currentBranch, extra:'Expiry', hint:'pick the branch first', rows:(stockItems || []).map(function(it){ return { name:it.ChocolateName, code:(typeof SC_CODES !== 'undefined' && SC_CODES[String(it.ChocolateName || '').trim().toLowerCase()]) || '', group:it.Category || 'Other', unit:it.Unit, system:it.SystemStock, extra:it.ExpiryDate ? fmtDate(it.ExpiryDate) : '', extraSub:it.Batch ? 'Batch ' + it.Batch : '' }; }) }); });</script>
 </body>
 </html>
