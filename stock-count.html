@@ -904,6 +904,7 @@ body.sab-on:not([data-skin]){padding-bottom:120px}
         {h:'Date', v:h => fmtDate(h['Date'])},
         {h:'Chocolate', v:h => h['Chocolate']},
         {h:'Batch', v:h => h['Batch No.'] || ''},
+        {h:'Expiry', v:h => h['Expiry Date'] ? fmtDate(h['Expiry Date']) : ''},
         {h:'System', v:h => h['System Stock'], right:true},
         {h:'Physical', v:h => h['Physical Count'], right:true},
         {h:'Variance', v:h => h['Variance'], right:true},
@@ -936,7 +937,7 @@ body.sab-on:not([data-skin]){padding-bottom:120px}
           <span>${lbEsc(h['Chocolate'] || '—')}</span>
           <span class="status-pill ${statusClass[h['Status']] || ''}">${lbEsc(h['Status'] || '—')}</span>
         </div>
-        <div class="hist-meta">${lbEsc(fmtDate(h['Date']))} · System: ${lbEsc(h['System Stock'])} · Physical: ${lbEsc(h['Physical Count'])} · Variance: ${lbEsc(h['Variance'])}</div>
+        <div class="hist-meta">${lbEsc(fmtDate(h['Date']))}${h['Expiry Date'] ? ' · Exp: ' + lbEsc(fmtDate(h['Expiry Date'])) : ''} · System: ${lbEsc(h['System Stock'])} · Physical: ${lbEsc(h['Physical Count'])} · Variance: ${lbEsc(h['Variance'])}</div>
       </div>
     `).join('');
   }
