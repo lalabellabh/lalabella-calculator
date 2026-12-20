@@ -77,11 +77,11 @@ async function isValidToken(token: string) {
   return (!!created && Date.now() - created <= SESSION_MAX_AGE_MS) ? u : null;
 }
 // Security audit 2026-11-10: these actions are Admin only on the server (not only on the page).
-const ADMIN_ONLY = new Set(['cancelTransfer', 'approveCount', 'rejectCount', 'requestRecount', 'addChocolateItem', 'updateChocolateItem', 'updateChocolateRates', 'backfillItemList', 'checkFixBarcodes', 'getPendingReceiving', 'approveReceiving', 'rejectReceiving']);
+const ADMIN_ONLY = new Set(['cancelTransfer', 'editCount', 'approveCount', 'rejectCount', 'requestRecount', 'addChocolateItem', 'updateChocolateItem', 'updateChocolateRates', 'backfillItemList', 'checkFixBarcodes', 'getPendingReceiving', 'approveReceiving', 'rejectReceiving']);
 
 const DUP_WRITE_ACTIONS = new Set([
   'saveRelease', 'addEntry', 'editEntry', 'addInitialStock', 'saveCountSession',
-  'approveCount', 'rejectCount', 'requestRecount', 'saveDisplay', 'addArrangement',
+  'approveCount', 'editCount', 'rejectCount', 'requestRecount', 'saveDisplay', 'addArrangement',
   'addChocolateItem', 'addSupplier', 'addReceivedBy',
 ]);
 
@@ -465,6 +465,41 @@ async function approveCount(p: Record<string, any>) {
     throw err;
   }
   return { success: true };
+}
+// Dec 20 2026 (Bench: "walang edit ung nabilang na"): Admin fixes the counted number of a saved count line.
+// Approved: the batch stock moves by the difference (new - old count) and an adjustment log is written.
+// Pending / Confirmed: only the line changes (and its status follows: 0 variance = Confirmed, else Pending Approval).
+async function editCount(p: Record<string, any>, me: any) {
+  const id = String(p.countId || '').trim(), phys = Number(p.physicalCount);
+  if (!id || !isFinite(phys) || phys < 0) return { error: 'Type a count of 0 or more.' };
+  const row = (await sbGet('chocolate_stock_count_history', `select=*&count_id=eq.${encodeURIComponent(id)}`))[0];
+  if (!row) return { error: 'Count not found. Refresh.' };
+  const st = String(row.status || '');
+  if (st === 'Rejected') return { error: 'This count was rejected. Count it again instead.' };
+  const oldPhys = Number(row.physical_count) || 0, sys = Number(row.system_stock) || 0;
+  const r3 = (x: number) => Math.round(x * 1000) / 1000;
+  const delta = r3(phys - oldPhys), variance = r3(phys - sys);
+  const reason = p.reason != null && String(p.reason).trim() !== '' ? String(p.reason).trim().slice(0, 120) : (row.variance_reason || '');
+  const who = String((me && (me.full_name || me.username)) || '');
+  let status = st;
+  if (st === 'Approved') {
+    if (delta !== 0) {
+      const b = (await sbGet('chocolate_database', `select=id,current_stock&id=eq.${encodeURIComponent(row.database_id)}`))[0];
+      if (!b) return { error: 'The batch of this count is not found.' };
+      const newStock = r3(Number(b.current_stock) + delta);
+      if (newStock < 0) return { error: 'That would make the stock below 0 (some was already used after the count). Check the number.' };
+      await sbPatch('chocolate_database', `id=eq.${b.id}`, { current_stock: newStock, updated_at: new Date().toISOString(), updated_by: who });
+      const adjNum = await sbRpc('get_next_chocolate_counter', { counter_key: 'Next Adjustment ID', start_at: 1 });
+      await sbPost('chocolate_stock_adjustment_history', [{
+        adjustment_id: 'ADJ' + String(adjNum).padStart(6, '0'), adjustment_date: new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10), branch: row.branch, chocolate_name: row.chocolate_name,
+        batch_no: row.batch_no, database_id: row.database_id, adjustment_qty: delta, reason: 'Count edited ' + id + ': ' + oldPhys + ' → ' + phys + (reason ? ' (' + reason + ')' : ''), source_count_id: id, approved_by: who,
+      }]);
+    }
+  } else if (st === 'Confirmed' || st === 'Pending Approval' || st === 'Recount Requested') {
+    status = variance === 0 ? 'Confirmed' : 'Pending Approval';
+  }
+  await sbPatch('chocolate_stock_count_history', `count_id=eq.${encodeURIComponent(id)}`, { physical_count: phys, variance, variance_reason: reason, status });
+  return { success: true, status, variance, delta };
 }
 async function setCountStatus(countId: string, status: string) {
   const id = String(countId || '').trim();
@@ -996,6 +1031,7 @@ Deno.serve(async (req) => {
         else if (action === 'addInitialStock') result = await addInitialStock(p);
         else if (action === 'saveCountSession') result = await saveCountSession(p);
         else if (action === 'approveCount') result = await approveCount(p);
+        else if (action === 'editCount') result = await editCount(p, me);
         else if (action === 'rejectCount') result = await setCountStatus(p.countId, 'Rejected');
         else if (action === 'requestRecount') result = await setCountStatus(p.countId, 'Recount Requested');
         else if (action === 'saveDisplay') result = await saveDisplay(p);

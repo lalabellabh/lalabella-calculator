@@ -127,6 +127,7 @@
   }
   .count-row.tally-selected{ background:#fdf6e8; box-shadow:inset 3px 0 0 var(--gold); }
   .count-row:first-child{ border-top:none; }
+  .hist-edit{ margin-left:6px; border:1px solid var(--line,#ddd); background:#fff; border-radius:999px; padding:3px 10px; font:inherit; font-size:11.5px; font-weight:700; cursor:pointer; color:var(--ink,#222); }
   .count-row-head{ display:flex; justify-content:space-between; align-items:baseline; font-weight:600; font-size:13.5px; }
   .nis{ font-size:11px; font-weight:700; color:#9a6a00; background:#fff3cf; border:1px solid #ecd48a; border-radius:999px; padding:2px 9px; }
   .count-row-meta .expInput{ width:auto !important; display:inline-block; margin:2px 4px; padding:4px 7px; border:1px solid var(--line,#ddd); border-radius:8px; font:inherit; font-size:12.5px; background:#fffdf4; }
@@ -916,6 +917,25 @@ body.sab-on:not([data-skin]){padding-bottom:120px}
     });
     return _ht;
   }
+  // Dec 20 2026 (Bench: "walang edit ung nabilang na"): Admin can fix the counted number of a saved count.
+  function scIsAdmin(){ try{ return String((JSON.parse(sessionStorage.getItem('lalabellaUser') || '{}').role) || '').toLowerCase() === 'admin'; }catch(e){ return false; } }
+  document.addEventListener('click', async ev => {
+    const b = ev.target.closest && ev.target.closest('.hist-edit'); if(!b) return;
+    const h = history.find(x => String(x['Count ID']) === b.dataset.cid); if(!h) return;
+    const unit = (stockItems.find(it => String(it.DatabaseID) === String(h['Database ID'])) || {}).Unit || '';
+    const v = prompt('Edit the count of ' + (h.Chocolate || '') + (h['Batch No.'] ? ' (batch ' + h['Batch No.'] + ')' : '') + '\n\nSystem at the count: ' + h['System Stock'] + ' ' + unit + '\nCounted: ' + h['Physical Count'] + ' ' + unit + '\n\nNew counted number:' + (h['Status'] === 'Approved' ? '\n(Approved already: the stock moves by the difference.)' : ''), h['Physical Count']);
+    if(v === null) return;
+    const n = Number(String(v).replace(',', '.'));
+    if(String(v).trim() === '' || !isFinite(n) || n < 0){ alert('Type a number of 0 or more.'); return; }
+    const reason = prompt('Reason for the change (optional):', h['Reason'] || '');
+    b.disabled = true; b.textContent = '⏳';
+    try{
+      const d = await (await fetch(API_URL + '?action=editCount&countId=' + encodeURIComponent(h['Count ID']) + '&physicalCount=' + encodeURIComponent(n) + '&reason=' + encodeURIComponent(reason || '') + '&_ts=' + Date.now())).json();
+      if(d && d.error){ alert(d.error); }
+      else { alert('✓ Saved. ' + (h.Chocolate || '') + ': ' + h['Physical Count'] + ' → ' + n + (d.status ? ' (' + d.status + ')' : '')); await loadData(); return; }
+    }catch(e){ alert('Could not save. Check the internet and try again.'); }
+    b.disabled = false; b.textContent = '✏️ Edit';
+  });
   function renderHistory(){
     const el = document.getElementById('historyList');
     if(history.length === 0){
@@ -935,7 +955,7 @@ body.sab-on:not([data-skin]){padding-bottom:120px}
       <div class="hist-row">
         <div class="hist-top">
           <span>${lbEsc(h['Chocolate'] || '—')}</span>
-          <span class="status-pill ${statusClass[h['Status']] || ''}">${lbEsc(h['Status'] || '—')}</span>
+          <span><span class="status-pill ${statusClass[h['Status']] || ''}">${lbEsc(h['Status'] || '—')}</span>${scIsAdmin() && h['Status'] !== 'Rejected' && h['Count ID'] ? ` <button type="button" class="hist-edit" data-cid="${lbEsc(h['Count ID'])}" title="Edit the counted number">✏️ Edit</button>` : ''}</span>
         </div>
         <div class="hist-meta">${lbEsc(fmtDate(h['Date']))}${h['Expiry Date'] ? ' · Exp: ' + lbEsc(fmtDate(h['Expiry Date'])) : ''} · System: ${lbEsc(h['System Stock'])} · Physical: ${lbEsc(h['Physical Count'])} · Variance: ${lbEsc(h['Variance'])}</div>
       </div>
