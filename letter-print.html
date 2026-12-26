@@ -93,6 +93,11 @@ input[type=range]{flex:1;min-width:120px;padding:0;border:0;accent-color:#a34f72
       <button type="button" data-style="outline">○ Outline</button>
       <button type="button" data-style="both">◐ Light + line</button>
     </div>
+    <div class="row">
+      <label>Thickness</label>
+      <input type="range" id="thick" min="-4" max="10" step="0.5" value="0"><span id="thickV" style="font-size:12px;width:62px">normal</span>
+      <button type="button" id="thick0" title="Back to the font's own thickness">0</button>
+    </div>
     <div class="row" id="lineRow">
       <label>Line</label>
       <input type="range" id="lineW" min="0.3" max="4" step="0.1" value="1"><span id="lineWv" style="font-size:12px;width:46px">1 mm</span>
@@ -202,15 +207,50 @@ input[type=range]{flex:1;min-width:120px;padding:0;border:0;accent-color:#a34f72
     const one = turnedBox(1, deg); return Math.min(aw / one.w, ah / one.h);
   }
 
+  // Dec 26 2026 (Bench: "pwede i-adjust ang taba o thickness"): + makes every stroke of the letters fatter, − thinner, in real mm
+  // (an edge of that size is added around / taken from the letters). Outline style draws the line around the fattened shape.
   function letterGroup(forPrint){
-    const g = document.createElementNS(NS, 'g'), t = textEl();
+    const g = document.createElementNS(NS, 'g');
     const cx = bb.x + bb.width / 2, cy = bb.y + bb.height / 2;
     g.setAttribute('transform', `translate(${S.x} ${S.y}) rotate(${S.rot}) scale(${S.mirror ? -S.scale : S.scale} ${S.scale}) translate(${-cx} ${-cy})`);
-    const lw = (Number($('lineW').value) || 1) / S.scale;           // line width stays in real mm whatever the size
-    if(S.style === 'fill'){ t.setAttribute('fill', '#111'); }
-    else if(S.style === 'outline'){ t.setAttribute('fill', 'none'); t.setAttribute('stroke', '#111'); t.setAttribute('stroke-width', lw); t.setAttribute('stroke-linejoin', 'round'); }
-    else { t.setAttribute('fill', '#d9d9d9'); t.setAttribute('stroke', '#111'); t.setAttribute('stroke-width', lw); t.setAttribute('stroke-linejoin', 'round'); }
-    g.appendChild(t); return g;
+    const k = 1 / S.scale, lw = (Number($('lineW').value) || 1) * k, th = (Number($('thick').value) || 0) * k;   // in letter units
+    const T = (attrs) => { const t = textEl(); t.setAttribute('stroke-linejoin', 'round'); t.setAttribute('stroke-linecap', 'round'); for(const a in attrs) t.setAttribute(a, attrs[a]); g.appendChild(t); return t; };
+    // shrunk letters (thinner) are made with masks, so nothing white is painted over the grid
+    const big = (el) => { el.setAttribute('x', bb.x - 500); el.setAttribute('y', bb.y - 500); el.setAttribute('width', bb.width + 1000); el.setAttribute('height', bb.height + 1000); return el; };
+    const shrunkMask = (by) => {                    // white = letters made thinner by `by` (letter units)
+      const id = 'lpm' + Math.random().toString(36).slice(2, 9), m = big(document.createElementNS(NS, 'mask'));
+      m.setAttribute('id', id); m.setAttribute('maskUnits', 'userSpaceOnUse');
+      const t = textEl(); t.setAttribute('fill', '#fff'); t.setAttribute('stroke', '#000'); t.setAttribute('stroke-width', 2 * by); t.setAttribute('stroke-linejoin', 'round'); m.appendChild(t);
+      g.appendChild(m); return id;
+    };
+    const paint = (fill, maskId) => { const r = big(document.createElementNS(NS, 'rect')); r.setAttribute('fill', fill); r.setAttribute('mask', 'url(#' + maskId + ')'); g.appendChild(r); return r; };
+    if(S.style === 'fill'){
+      if(th > 0) T({ fill:'#111', stroke:'#111', 'stroke-width': 2 * th });
+      else if(th < 0) paint('#111', shrunkMask(-th));
+      else T({ fill:'#111' });
+    } else {
+      const light = S.style === 'both';
+      if(th > 0){
+        if(light) T({ fill:'#d9d9d9', stroke:'#d9d9d9', 'stroke-width': 2 * th });
+        // ring around the fattened letters: a wide black stroke with the middle cut out by a mask
+        const id = 'lpr' + Math.random().toString(36).slice(2, 9), m = big(document.createElementNS(NS, 'mask'));
+        m.setAttribute('id', id); m.setAttribute('maskUnits', 'userSpaceOnUse');
+        const all = big(document.createElementNS(NS, 'rect')); all.setAttribute('fill', '#fff'); m.appendChild(all);
+        const cut = textEl(); cut.setAttribute('fill', '#000'); cut.setAttribute('stroke', '#000'); cut.setAttribute('stroke-width', Math.max(0, 2 * th - lw)); cut.setAttribute('stroke-linejoin', 'round'); m.appendChild(cut);
+        g.appendChild(m);
+        const ring = T({ fill:'#111', stroke:'#111', 'stroke-width': 2 * th + lw }); ring.setAttribute('mask', 'url(#' + id + ')');
+      } else if(th < 0){
+        // ring = letters thinner by |th|, minus letters thinner by |th| + line
+        const inner = shrunkMask(-th + lw), id = 'lpr' + Math.random().toString(36).slice(2, 9), m = big(document.createElementNS(NS, 'mask'));
+        m.setAttribute('id', id); m.setAttribute('maskUnits', 'userSpaceOnUse');
+        const t = textEl(); t.setAttribute('fill', '#fff'); t.setAttribute('stroke', '#000'); t.setAttribute('stroke-width', -2 * th); t.setAttribute('stroke-linejoin', 'round'); m.appendChild(t);
+        const hole = big(document.createElementNS(NS, 'rect')); hole.setAttribute('fill', '#000'); hole.setAttribute('mask', 'url(#' + inner + ')'); m.appendChild(hole);
+        g.appendChild(m);
+        if(light) paint('#d9d9d9', inner);
+        paint('#111', id);
+      } else T({ fill: light ? '#d9d9d9' : 'none', stroke:'#111', 'stroke-width': lw });
+    }
+    return g;
   }
   function gridGroup(){
     const g = document.createElementNS(NS, 'g'), st = Number($('gridStep').value) || 10;
@@ -317,6 +357,9 @@ input[type=range]{flex:1;min-width:120px;padding:0;border:0;accent-color:#a34f72
   $('margin').addEventListener('change', fit);
   document.querySelectorAll('[data-style]').forEach(b => b.onclick = () => { S.style = b.dataset.style; document.querySelectorAll('[data-style]').forEach(x => x.classList.toggle('on', x === b)); render(); });
   $('lineW').addEventListener('input', () => { $('lineWv').textContent = $('lineW').value + ' mm'; render(); });
+  function thickTxt(){ const v = Number($('thick').value) || 0; $('thickV').textContent = v === 0 ? 'normal' : (v > 0 ? '+' : '') + v + ' mm'; }
+  $('thick').addEventListener('input', () => { thickTxt(); render(); });
+  $('thick0').onclick = () => { $('thick').value = 0; thickTxt(); render(); };
   $('gridBtn').onclick = () => { S.grid = !S.grid; $('gridBtn').classList.toggle('on', S.grid); $('gridBtn').textContent = S.grid ? '▦ Grid on' : '▢ Grid off'; render(); };
   $('gridStep').addEventListener('change', render);
   $('rot').addEventListener('input', () => setRot(Number($('rot').value), true));
