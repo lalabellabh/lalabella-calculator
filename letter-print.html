@@ -51,6 +51,15 @@ input[type=range]{flex:1;min-width:120px;padding:0;border:0;accent-color:#a34f72
 .lvl.no{color:#b23a3a;background:#fdecec;border-color:#f0b1b1}.lvl.no i{background:#ef4444;box-shadow:0 0 8px #ef4444}
 #stageLvl{position:absolute;top:14px;left:14px;z-index:3}
 #stage.ok{box-shadow:inset 0 0 0 3px #22c55e}#stage.no{box-shadow:inset 0 0 0 3px #ef4444}
+/* full screen keeps the controls: panel on the left (scrolls), the paper fills the rest */
+.wrap:fullscreen{max-width:none;width:100vw;height:100vh;padding:12px;margin:0;background:linear-gradient(135deg,#f9e9eb 0%,#faf8f3 48%,#eef3ec 100%);grid-template-columns:330px minmax(0,1fr);overflow:hidden}
+.wrap:fullscreen .panel{height:calc(100vh - 24px);overflow:auto}
+.wrap:fullscreen .stagebox{height:calc(100vh - 24px);display:flex;flex-direction:column}
+.wrap:fullscreen #stage{flex:1;min-height:0}
+.wrap.fsfake{position:fixed;inset:0;z-index:99999;max-width:none;width:100vw;height:100vh;padding:12px;margin:0;background:linear-gradient(135deg,#f9e9eb 0%,#faf8f3 48%,#eef3ec 100%);grid-template-columns:330px minmax(0,1fr);overflow:hidden}
+.wrap.fsfake .panel{height:calc(100vh - 24px);overflow:auto}.wrap.fsfake .stagebox{height:calc(100vh - 24px);display:flex;flex-direction:column}.wrap.fsfake #stage{flex:1;min-height:0}
+@media(max-width:900px){.wrap:fullscreen,.wrap.fsfake{grid-template-columns:1fr;overflow:auto}.wrap:fullscreen .panel,.wrap.fsfake .panel{height:auto}}
+button:disabled{opacity:.45;cursor:default}
 .tiles{font-size:12px;color:#7c6670;text-align:center;margin-top:6px}
 </style>
 </head>
@@ -160,6 +169,9 @@ input[type=range]{flex:1;min-width:120px;padding:0;border:0;accent-color:#a34f72
     <div id="stage"><svg id="sheet" xmlns="http://www.w3.org/2000/svg"></svg></div>
     <div class="tiles" id="tiles"></div>
     <div class="bar">
+      <button type="button" id="undoBtn" title="Undo (Ctrl+Z)">↶ Undo</button>
+      <button type="button" id="redoBtn" title="Redo (Ctrl+Y)">↷ Redo</button>
+      <button type="button" id="fsBtn" title="Full screen, with the controls">⛶ Full screen</button>
       <button type="button" class="main" id="printBtn">🖨️ Print</button>
       <button type="button" id="svgBtn">⬇ Save SVG</button>
       <button type="button" id="centerBtn">✛ Center</button>
@@ -272,8 +284,9 @@ input[type=range]{flex:1;min-width:120px;padding:0;border:0;accent-color:#a34f72
   }
   function render(){
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    const px = Math.min(900, Math.max(300, (document.getElementById('stage').clientWidth || 800) - 34));
-    const sc = Math.min(px / W, 680 / H * (W > H ? 1.4 : 1)); svg.setAttribute('width', Math.round(W * sc)); svg.setAttribute('height', Math.round(H * sc));
+    const st = document.getElementById('stage'), big = !!(document.fullscreenElement || document.querySelector('.wrap.fsfake'));
+    const px = Math.max(300, (st.clientWidth || 800) - 34), py = big ? Math.max(300, st.clientHeight - 34) : 680;
+    const sc = big ? Math.min(px / W, py / H) : Math.min(Math.min(900, px) / W, 680 / H * (W > H ? 1.4 : 1)); svg.setAttribute('width', Math.round(W * sc)); svg.setAttribute('height', Math.round(H * sc));
     while(svg.firstChild) svg.removeChild(svg.firstChild);
     drawInto(svg, S.grid);
     const tb = turnedBox(S.scale, S.rot);
@@ -382,6 +395,53 @@ input[type=range]{flex:1;min-width:120px;padding:0;border:0;accent-color:#a34f72
 
   async function loadFont(){ const f = font(); try{ await document.fonts.load(f.wt + ' 100px ' + f.fam, $('txt').value || 'A'); }catch(e){} }
   (async function(){ paper(); await loadFont(); try{ await document.fonts.ready; }catch(e){} rebuild(false); })();
+  // Dec 26 2026 (Bench: "undo at redo, tapos full screen view na kasama ang pag-edit")
+  // --- undo / redo: a snapshot of every setting after each change (Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z) ---
+  const CTRL = ['txt', 'font', 'lineW', 'thick', 'paper', 'cw', 'ch', 'gridStep', 'margin'];
+  const snap = () => JSON.stringify({ c: CTRL.map(id => $(id).value), gp: $('gridPrint').checked, S: { style:S.style, grid:S.grid, rot:S.rot, scale:S.scale, x:S.x, y:S.y, mirror:S.mirror } });
+  let undo = [], redo = [], last = null, tmr = null, restoring = false;
+  function remember(now){
+    if(restoring) return; clearTimeout(tmr);
+    const go = () => { const v = snap(); if(v === last) return; if(last !== null){ undo.push(last); if(undo.length > 100) undo.shift(); redo = []; } last = v; btns(); };
+    now ? go() : (tmr = setTimeout(go, 350));
+  }
+  function btns(){ $('undoBtn').disabled = !undo.length; $('redoBtn').disabled = !redo.length; }
+  async function restore(v){
+    restoring = true; const o = JSON.parse(v);
+    CTRL.forEach((id, i) => { $(id).value = o.c[i]; });
+    $('gridPrint').checked = o.gp; Object.assign(S, o.S);
+    document.querySelectorAll('[data-style]').forEach(x => x.classList.toggle('on', x.dataset.style === S.style));
+    $('gridBtn').classList.toggle('on', S.grid); $('gridBtn').textContent = S.grid ? '▦ Grid on' : '▢ Grid off';
+    $('mirror').classList.toggle('on', S.mirror); $('rot').value = S.rot; $('rotN').value = S.rot;
+    $('lineWv').textContent = $('lineW').value + ' mm'; thickTxt();
+    paper(); await loadFont(); measure(); render(); last = v; restoring = false; btns();
+  }
+  function doUndo(){ clearTimeout(tmr); remember(true); if(!undo.length) return; redo.push(last); restore(undo.pop()); }
+  function doRedo(){ if(!redo.length) return; undo.push(last); restore(redo.pop()); }
+  $('undoBtn').onclick = doUndo; $('redoBtn').onclick = doRedo;
+  document.addEventListener('keydown', e => {
+    if(!(e.ctrlKey || e.metaKey)) return;
+    const k = e.key.toLowerCase(), inText = e.target === $('txt');
+    if(k === 'z' && !e.shiftKey && !inText){ e.preventDefault(); doUndo(); }
+    else if((k === 'y' || (k === 'z' && e.shiftKey)) && !inText){ e.preventDefault(); doRedo(); }
+  });
+  document.querySelector('.wrap').addEventListener('input', () => remember());
+  document.querySelector('.wrap').addEventListener('change', () => remember());
+  document.querySelector('.wrap').addEventListener('click', e => { if(e.target.closest('button') && !e.target.closest('#undoBtn,#redoBtn,#printBtn,#svgBtn,#fsBtn')) setTimeout(() => remember(), 30); });
+  svg.addEventListener('pointerup', () => remember(true));
+
+  // --- full screen: the whole editor (controls + paper), Esc to leave ---
+  const wrapEl = document.querySelector('.wrap');
+  function fsOn(){ return !!(document.fullscreenElement || wrapEl.classList.contains('fsfake')); }
+  $('fsBtn').onclick = async () => {
+    if(fsOn()){ if(document.fullscreenElement) await document.exitFullscreen().catch(() => {}); wrapEl.classList.remove('fsfake'); }
+    else { try{ await wrapEl.requestFullscreen(); }catch(e){ wrapEl.classList.add('fsfake'); } }   // phones without full screen: fill the window
+    setTimeout(() => { $('fsBtn').textContent = fsOn() ? '✕ Exit full screen' : '⛶ Full screen'; render(); }, 120);
+  };
+  document.addEventListener('fullscreenchange', () => { $('fsBtn').textContent = fsOn() ? '✕ Exit full screen' : '⛶ Full screen'; setTimeout(render, 80); });
+  document.addEventListener('keydown', e => { if(e.key === 'Escape' && wrapEl.classList.contains('fsfake')){ wrapEl.classList.remove('fsfake'); $('fsBtn').textContent = '⛶ Full screen'; render(); } });
+  setTimeout(() => remember(true), 1500); btns();
+
   window.LBLetter = { state:S, fit, render };
 })();
 </script>
