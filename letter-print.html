@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta name="robots" content="noindex, nofollow">
+<script src="shared/config.js"></script>
+<script>window.lbEsc=window.lbEsc||function(v){return String(v==null?"":v).replace(/[&<>"'`]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;","`":"&#96;"}[c];});};</script>
+<script src="shared/theme.js"></script>
+<meta name="lb-theme-keep" content="#stage, #sheet, .lp-paper">
+<script src="auth-guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LaLaBella • Big Letter Print</title>
+<!-- Dec 26 2026 (Bench): "sa card print add tayo ng pwede gumawa ng letter or name kasinglaki ng A4 o kahit anong size,
+     lagyan mo ng grid, ma-rotate (auto o mano-mano) at ma-resize depende sa need na size" — a stencil for gypsophila /
+     foam letters and names (Arabic or English). Bigger than A4 prints on several A4 sheets to tape together. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link id="lpFonts" href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=Cairo:wght@900&family=Lalezar&family=Reem+Kufi:wght@700&family=Noto+Naskh+Arabic:wght@700&family=Aref+Ruqaa:wght@700&family=Anton&family=Archivo+Black&family=Playfair+Display:wght@900&family=Great+Vibes&family=Pacifico&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+:root{--ink:#3a2835;--line:#ead6da;--accent:#a34f72;--soft:#fbf3f5}
+body{margin:0;color:var(--ink);font-family:Arial,sans-serif;background:linear-gradient(135deg,#f9e9eb 0%,#faf8f3 48%,#eef3ec 100%);min-height:100vh}
+.top{padding:20px 16px 10px;text-align:center}
+.kicker{letter-spacing:4px;font-size:11px;color:#a85b78;font-weight:700}
+h1{font-family:"Baskerville Old Face",Baskerville,Georgia,serif;font-size:38px;line-height:1;margin:6px 0 4px}
+.sub{color:#806f78;font-size:13px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 14px 40px;display:grid;grid-template-columns:340px minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}}
+.panel{background:#fffdfbe6;border:1px solid #eadde0;border-radius:18px;padding:14px;box-shadow:0 10px 30px #6b43521c}
+.panel h3{margin:4px 0 8px;font-size:13px;letter-spacing:1.5px;text-transform:uppercase;color:#a85b78}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.row label{font-size:12px;font-weight:700;color:#7c6670;min-width:64px}
+button,select,input{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 10px;font-size:14px;color:var(--ink);font-family:inherit}
+button{cursor:pointer;font-weight:700}
+button.main{background:linear-gradient(135deg,#b45c80,#8e3f62);color:#fff;border:0}
+button.on{background:#fbe3ea;border-color:#d98aa6;color:#8e3f62}
+input[type=range]{flex:1;min-width:120px;padding:0;border:0;accent-color:#a34f72}
+#txt{width:100%;font-size:26px;padding:10px 12px;text-align:center}
+.num{width:84px}
+.hint{font-size:11.5px;color:#8a7680;line-height:1.45;margin-top:4px}
+.dims{font-family:"Courier New",monospace;font-size:13px;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:8px 10px;line-height:1.6}
+.dims b{color:#8e3f62}
+.stagebox{position:relative}
+#stage{background:#e9e4e6;border-radius:18px;border:1px solid #eadde0;padding:16px;overflow:auto;min-height:420px;display:flex;align-items:flex-start;justify-content:center}
+#sheet{background:#fff;box-shadow:0 8px 24px #0002;touch-action:none;cursor:grab;max-width:100%;height:auto;display:block}
+#sheet.drag{cursor:grabbing}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:10px 0 0}
+.tiles{font-size:12px;color:#7c6670;text-align:center;margin-top:6px}
+</style>
+</head>
+<body>
+<script src="shared/nav.js"></script>
+<div class="top">
+  <div class="kicker">LALABELLA FLOWERS</div>
+  <h1>Big Letter Print</h1>
+  <div class="sub">A letter or a name as big as you need — grid, rotate, resize, then print (bigger than A4 = several A4 sheets).</div>
+</div>
+
+<div class="wrap">
+  <div class="panel">
+    <h3>Letter / Name</h3>
+    <input id="txt" value="دلال" placeholder="R or a name" autocomplete="off">
+    <div class="row" style="margin-top:8px">
+      <label>Font</label>
+      <select id="font" style="flex:1">
+        <optgroup label="Arabic">
+          <option value="'Reem Kufi'|700">Kufi (bold, simple to cut)</option>
+          <option value="'Cairo'|900">Cairo Black</option>
+          <option value="'Lalezar'|400">Lalezar (thick)</option>
+          <option value="'Amiri'|700" selected>Naskh (Amiri bold)</option>
+          <option value="'Noto Naskh Arabic'|700">Naskh (Noto bold)</option>
+          <option value="'Aref Ruqaa'|700">Ruqaa</option>
+        </optgroup>
+        <optgroup label="English">
+          <option value="'Anton'|400">Anton (tall, thick)</option>
+          <option value="'Archivo Black'|400">Archivo Black</option>
+          <option value="'Playfair Display'|900">Playfair (serif)</option>
+          <option value="'Pacifico'|400">Pacifico (script)</option>
+          <option value="'Great Vibes'|400">Great Vibes (script)</option>
+          <option value="Arial|900">Arial Black</option>
+        </optgroup>
+      </select>
+    </div>
+    <div class="row">
+      <label>Style</label>
+      <button type="button" class="on" data-style="fill">● Solid</button>
+      <button type="button" data-style="outline">○ Outline</button>
+      <button type="button" data-style="both">◐ Light + line</button>
+    </div>
+    <div class="row" id="lineRow">
+      <label>Line</label>
+      <input type="range" id="lineW" min="0.3" max="4" step="0.1" value="1"><span id="lineWv" style="font-size:12px;width:46px">1 mm</span>
+    </div>
+
+    <h3>Paper</h3>
+    <div class="row">
+      <select id="paper" style="flex:1">
+        <option value="210x297">A4 portrait · 210 × 297 mm</option>
+        <option value="297x210">A4 landscape · 297 × 210 mm</option>
+        <option value="297x420">A3 portrait · 297 × 420 mm (2 A4)</option>
+        <option value="420x297">A3 landscape · 420 × 297 mm (2 A4)</option>
+        <option value="420x594">A2 portrait · 420 × 594 mm (4+ A4)</option>
+        <option value="594x420">A2 landscape · 594 × 420 mm (4+ A4)</option>
+        <option value="custom">Custom size…</option>
+      </select>
+    </div>
+    <div class="row" id="customRow" style="display:none">
+      <label>W × H</label>
+      <input type="number" id="cw" class="num" value="500" min="50" max="3000"> × <input type="number" id="ch" class="num" value="350" min="50" max="3000"> mm
+    </div>
+    <div class="row">
+      <label>Grid</label>
+      <button type="button" id="gridBtn" class="on">▦ Grid on</button>
+      <select id="gridStep"><option value="5">5 mm</option><option value="10" selected>10 mm</option><option value="20">20 mm</option><option value="50">50 mm</option></select>
+      <label style="min-width:0;font-weight:400"><input type="checkbox" id="gridPrint" checked style="padding:0"> print it</label>
+    </div>
+
+    <h3>Rotate</h3>
+    <div class="row">
+      <input type="range" id="rot" min="-180" max="180" step="1" value="0">
+      <input type="number" id="rotN" class="num" value="0" min="-180" max="180" step="0.5"> °
+    </div>
+    <div class="row">
+      <button type="button" data-rot="-15">↺ 15°</button><button type="button" data-rot="-1">↺ 1°</button>
+      <button type="button" data-rot="0">0°</button>
+      <button type="button" data-rot="1">↻ 1°</button><button type="button" data-rot="15">↻ 15°</button>
+      <button type="button" id="autoRot" title="Turn the name to the angle that makes it the biggest on this paper">✨ Auto</button>
+      <button type="button" id="mirror" title="Flip (to cut from the back)">⇋ Mirror</button>
+    </div>
+
+    <h3>Size</h3>
+    <div class="row">
+      <button type="button" class="main" id="fitBtn">⤢ Fit to paper</button>
+      <label style="min-width:0">Margin</label><input type="number" id="margin" class="num" value="10" min="0" max="80" style="width:64px"> mm
+    </div>
+    <div class="row">
+      <input type="range" id="scale" min="5" max="400" step="1" value="100"><span id="scaleV" style="font-size:12px;width:44px">100%</span>
+    </div>
+    <div class="row">
+      <label>Height</label><input type="number" id="hmm" class="num" step="1"> mm
+      <label style="min-width:0">Width</label><input type="number" id="wmm" class="num" step="1"> mm
+    </div>
+    <div class="dims" id="dims">—</div>
+    <div class="hint">Drag the letter on the paper to move it. Height / Width = the size of the letters themselves (before turning). The grid squares are real millimetres when printed at 100% (no "fit to page").</div>
+  </div>
+
+  <div class="stagebox">
+    <div id="stage"><svg id="sheet" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    <div class="tiles" id="tiles"></div>
+    <div class="bar">
+      <button type="button" class="main" id="printBtn">🖨️ Print</button>
+      <button type="button" id="svgBtn">⬇ Save SVG</button>
+      <button type="button" id="centerBtn">✛ Center</button>
+      <button type="button" onclick="location.href='card-print.html'">← Card Print</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const NS = 'http://www.w3.org/2000/svg';
+  const S = { style:'fill', grid:true, rot:0, scale:1, x:null, y:null, mirror:false };
+  const svg = $('sheet');
+  let W = 210, H = 297, bb = { x:0, y:0, width:1, height:1 };
+
+  function paper(){
+    const v = $('paper').value; $('customRow').style.display = v === 'custom' ? 'flex' : 'none';
+    if(v === 'custom'){ W = Math.max(50, Number($('cw').value) || 500); H = Math.max(50, Number($('ch').value) || 350); }
+    else { const p = v.split('x'); W = Number(p[0]); H = Number(p[1]); }
+  }
+  function font(){ const f = $('font').value.split('|'); return { fam: f[0], wt: f[1] }; }
+  function rtl(t){ return /[\u0590-\u08FF]/.test(t); }
+
+  // the letters, built once per change, measured at font-size 100 (units = mm)
+  function textEl(forMeasure){
+    const t = document.createElementNS(NS, 'text'), f = font(), s = $('txt').value || ' ';
+    t.textContent = s; t.setAttribute('font-family', f.fam + ', Arial, sans-serif'); t.setAttribute('font-weight', f.wt);
+    t.setAttribute('font-size', '100'); t.setAttribute('direction', rtl(s) ? 'rtl' : 'ltr'); t.setAttribute('unicode-bidi', 'plaintext');
+    t.setAttribute('x', '0'); t.setAttribute('y', '0');
+    return t;
+  }
+  function measure(){
+    const g = document.createElementNS(NS, 'g'), t = textEl(true); g.appendChild(t); svg.appendChild(g);
+    try{ const b = t.getBBox(); bb = { x:b.x, y:b.y, width:Math.max(1, b.width), height:Math.max(1, b.height) }; }catch(e){}
+    svg.removeChild(g);
+  }
+  // size of the turned letters' outer box (mm)
+  function turnedBox(sc, deg){
+    const a = deg * Math.PI / 180, w = bb.width * sc, h = bb.height * sc;
+    return { w: Math.abs(w * Math.cos(a)) + Math.abs(h * Math.sin(a)), h: Math.abs(w * Math.sin(a)) + Math.abs(h * Math.cos(a)) };
+  }
+  function fitScale(deg){
+    const m = Math.max(0, Number($('margin').value) || 0), aw = Math.max(5, W - 2 * m), ah = Math.max(5, H - 2 * m);
+    const one = turnedBox(1, deg); return Math.min(aw / one.w, ah / one.h);
+  }
+
+  function letterGroup(forPrint){
+    const g = document.createElementNS(NS, 'g'), t = textEl();
+    const cx = bb.x + bb.width / 2, cy = bb.y + bb.height / 2;
+    g.setAttribute('transform', `translate(${S.x} ${S.y}) rotate(${S.rot}) scale(${S.mirror ? -S.scale : S.scale} ${S.scale}) translate(${-cx} ${-cy})`);
+    const lw = (Number($('lineW').value) || 1) / S.scale;           // line width stays in real mm whatever the size
+    if(S.style === 'fill'){ t.setAttribute('fill', '#111'); }
+    else if(S.style === 'outline'){ t.setAttribute('fill', 'none'); t.setAttribute('stroke', '#111'); t.setAttribute('stroke-width', lw); t.setAttribute('stroke-linejoin', 'round'); }
+    else { t.setAttribute('fill', '#d9d9d9'); t.setAttribute('stroke', '#111'); t.setAttribute('stroke-width', lw); t.setAttribute('stroke-linejoin', 'round'); }
+    g.appendChild(t); return g;
+  }
+  function gridGroup(){
+    const g = document.createElementNS(NS, 'g'), st = Number($('gridStep').value) || 10;
+    let d1 = '', d2 = '';
+    for(let x = 0; x <= W + 0.01; x += st){ const major = Math.round(x) % 50 === 0; (major ? (d2 += `M${x} 0V${H}`) : (d1 += `M${x} 0V${H}`)); }
+    for(let y = 0; y <= H + 0.01; y += st){ const major = Math.round(y) % 50 === 0; (major ? (d2 += `M0 ${y}H${W}`) : (d1 += `M0 ${y}H${W}`)); }
+    const a = document.createElementNS(NS, 'path'); a.setAttribute('d', d1); a.setAttribute('stroke', '#9fc3d6'); a.setAttribute('stroke-width', '0.2'); a.setAttribute('fill', 'none');
+    const b = document.createElementNS(NS, 'path'); b.setAttribute('d', d2); b.setAttribute('stroke', '#5f9bbd'); b.setAttribute('stroke-width', '0.45'); b.setAttribute('fill', 'none');
+    g.appendChild(a); g.appendChild(b);
+    for(let x = 50; x < W; x += 50){ const t = document.createElementNS(NS, 'text'); t.setAttribute('x', x + 1); t.setAttribute('y', 5); t.setAttribute('font-size', '3.4'); t.setAttribute('fill', '#5f9bbd'); t.textContent = x / 10 + ' cm'; g.appendChild(t); }
+    for(let y = 50; y < H; y += 50){ const t = document.createElementNS(NS, 'text'); t.setAttribute('x', 1.5); t.setAttribute('y', y - 1.2); t.setAttribute('font-size', '3.4'); t.setAttribute('fill', '#5f9bbd'); t.textContent = y / 10 + ' cm'; g.appendChild(t); }
+    return g;
+  }
+  function drawInto(root, withGrid){
+    const bg = document.createElementNS(NS, 'rect'); bg.setAttribute('width', W); bg.setAttribute('height', H); bg.setAttribute('fill', '#fff'); root.appendChild(bg);
+    if(withGrid) root.appendChild(gridGroup());
+    root.appendChild(letterGroup());
+    const fr = document.createElementNS(NS, 'rect'); fr.setAttribute('width', W); fr.setAttribute('height', H); fr.setAttribute('fill', 'none'); fr.setAttribute('stroke', '#c9b6bd'); fr.setAttribute('stroke-width', '0.4'); root.appendChild(fr);
+  }
+  function render(){
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const px = Math.min(900, Math.max(300, (document.getElementById('stage').clientWidth || 800) - 34));
+    const sc = Math.min(px / W, 680 / H * (W > H ? 1.4 : 1)); svg.setAttribute('width', Math.round(W * sc)); svg.setAttribute('height', Math.round(H * sc));
+    while(svg.firstChild) svg.removeChild(svg.firstChild);
+    drawInto(svg, S.grid);
+    const tb = turnedBox(S.scale, S.rot);
+    $('dims').innerHTML = `Letters: <b>${(bb.width * S.scale).toFixed(0)} × ${(bb.height * S.scale).toFixed(0)} mm</b><br>Turned ${S.rot}°: ${tb.w.toFixed(0)} × ${tb.h.toFixed(0)} mm<br>Paper: ${W} × ${H} mm`;
+    if(document.activeElement !== $('hmm')) $('hmm').value = Math.round(bb.height * S.scale);
+    if(document.activeElement !== $('wmm')) $('wmm').value = Math.round(bb.width * S.scale);
+    $('scale').value = Math.round(S.scale * 100 / (fitScale(0) || 1)); $('scaleV').textContent = $('scale').value + '%';
+    const t = tiles(); $('tiles').textContent = t.n === 1 ? 'Prints on 1 A4 sheet.' : `Prints on ${t.n} A4 sheets (${t.cols} across × ${t.rows} down) — tape them together on the grid lines; each sheet is labelled.`;
+    $('lineRow').style.display = S.style === 'fill' ? 'none' : 'flex';
+  }
+  function setRot(d){ d = Math.max(-180, Math.min(180, Math.round(d * 2) / 2)); S.rot = d; $('rot').value = d; $('rotN').value = d; render(); }
+  function center(){ S.x = W / 2; S.y = H / 2; }
+  function fit(){ center(); S.scale = fitScale(S.rot); render(); }
+  function rebuild(keep){ paper(); measure(); if(S.x == null || !keep){ fit(); } else render(); }
+
+  // --- tiles for printing (A4 portrait, 10 mm white edge the printer cannot print, 10 mm overlap) ---
+  function tiles(){
+    if((W <= 210 && H <= 297) || (W <= 297 && H <= 210)) return { n:1, single:true, cols:1, rows:1 };
+    const pw = 190, ph = 277, ov = 10, cols = Math.ceil((W - ov) / (pw - ov)), rows = Math.ceil((H - ov) / (ph - ov));
+    return { n: cols * rows, cols, rows, pw, ph, ov };
+  }
+  function sheetSvg(){
+    const root = document.createElementNS(NS, 'g'); drawInto(root, S.grid && $('gridPrint').checked);
+    return new XMLSerializer().serializeToString(root);
+  }
+  function printIt(){
+    const inner = sheetSvg(), t = tiles(), fl = document.getElementById('lpFonts').href, name = ($('txt').value || 'Letter').trim();
+    let pages = '', css;
+    if(t.single){
+      const land = W > H;
+      css = `@page{size:A4 ${land ? 'landscape' : 'portrait'};margin:0}body{margin:0}.pg{width:${land ? 297 : 210}mm;height:${land ? 210 : 297}mm;display:flex;align-items:center;justify-content:center;overflow:hidden}`;
+      pages = `<div class="pg"><svg xmlns="${NS}" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}">${inner}</svg></div>`;
+    } else {
+      css = '@page{size:A4 portrait;margin:0}body{margin:0;font-family:Arial,sans-serif}.pg{width:210mm;height:297mm;position:relative;page-break-after:always;overflow:hidden}.pg:last-child{page-break-after:auto}' +
+        '.pg svg{position:absolute;left:10mm;top:10mm}.lb{position:absolute;left:10mm;top:3mm;font-size:9pt;color:#555}.lb b{color:#a34f72}';
+      for(let r = 0; r < t.rows; r++) for(let c = 0; c < t.cols; c++){
+        const x = c * (t.pw - t.ov), y = r * (t.ph - t.ov);
+        pages += `<div class="pg"><div class="lb">${lbEsc(name)} · sheet <b>${String.fromCharCode(65 + r)}${c + 1}</b> of ${t.rows} × ${t.cols} (row ${String.fromCharCode(65 + r)}, column ${c + 1}) · overlap 10 mm: lay the next sheet on the shaded strip</div>` +
+          `<svg xmlns="${NS}" width="${t.pw}mm" height="${t.ph}mm" viewBox="${x} ${y} ${t.pw} ${t.ph}">${inner}` +
+          (c < t.cols - 1 ? `<rect x="${x + t.pw - t.ov}" y="${y}" width="${t.ov}" height="${t.ph}" fill="#a34f72" fill-opacity=".08"/>` : '') +
+          (r < t.rows - 1 ? `<rect x="${x}" y="${y + t.ph - t.ov}" width="${t.pw}" height="${t.ov}" fill="#a34f72" fill-opacity=".08"/>` : '') +
+          `<rect x="${x}" y="${y}" width="${t.pw}" height="${t.ph}" fill="none" stroke="#bbb" stroke-width=".3" stroke-dasharray="2 2"/></svg></div>`;
+      }
+    }
+    const w = window.open('', '_blank'); if(!w){ alert('Allow pop-ups to print.'); return; }
+    w.document.open();
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${lbEsc(name)} · ${W}×${H} mm</title><link href="${fl}" rel="stylesheet"><style>${css}</style></head><body>${pages}` +
+      `<script>(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(function(){setTimeout(function(){window.focus();window.print();},300);});<\/script></body></html>`);
+    w.document.close();
+  }
+  function saveSvg(){
+    const name = ($('txt').value || 'letter').trim().replace(/[^\w\u0600-\u06FF-]+/g, '_');
+    const s = `<?xml version="1.0" encoding="UTF-8"?><svg xmlns="${NS}" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}"><style>@import url('${document.getElementById('lpFonts').href}');</style>${sheetSvg()}</svg>`;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([s], { type:'image/svg+xml' })); a.download = name + '-' + W + 'x' + H + 'mm.svg'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+
+  // --- drag to move ---
+  let drag = null;
+  svg.addEventListener('pointerdown', e => { const r = svg.getBoundingClientRect(); drag = { sx:e.clientX, sy:e.clientY, x:S.x, y:S.y, k: W / r.width }; svg.setPointerCapture(e.pointerId); svg.classList.add('drag'); });
+  svg.addEventListener('pointermove', e => { if(!drag) return; S.x = drag.x + (e.clientX - drag.sx) * drag.k; S.y = drag.y + (e.clientY - drag.sy) * drag.k; render(); });
+  ['pointerup', 'pointercancel'].forEach(ev => svg.addEventListener(ev, () => { drag = null; svg.classList.remove('drag'); }));
+
+  // --- controls ---
+  $('txt').addEventListener('input', () => rebuild(false));
+  $('font').addEventListener('change', async () => { await loadFont(); rebuild(false); });
+  $('paper').addEventListener('change', () => rebuild(false));
+  ['cw', 'ch'].forEach(id => $(id).addEventListener('change', () => rebuild(false)));
+  $('margin').addEventListener('change', fit);
+  document.querySelectorAll('[data-style]').forEach(b => b.onclick = () => { S.style = b.dataset.style; document.querySelectorAll('[data-style]').forEach(x => x.classList.toggle('on', x === b)); render(); });
+  $('lineW').addEventListener('input', () => { $('lineWv').textContent = $('lineW').value + ' mm'; render(); });
+  $('gridBtn').onclick = () => { S.grid = !S.grid; $('gridBtn').classList.toggle('on', S.grid); $('gridBtn').textContent = S.grid ? '▦ Grid on' : '▢ Grid off'; render(); };
+  $('gridStep').addEventListener('change', render);
+  $('rot').addEventListener('input', () => setRot(Number($('rot').value)));
+  $('rotN').addEventListener('change', () => setRot(Number($('rotN').value) || 0));
+  document.querySelectorAll('[data-rot]').forEach(b => b.onclick = () => { const d = Number(b.dataset.rot); setRot(d === 0 ? 0 : S.rot + d); });
+  $('autoRot').onclick = () => {               // the angle (−45°…45°, and 90°) that lets the name be the biggest on this paper
+    let best = 0, bs = 0; for(let d = -45; d <= 45; d += 0.5){ const s = fitScale(d); if(s > bs + 1e-9){ bs = s; best = d; } }
+    [90, -90].forEach(d => { const s = fitScale(d); if(s > bs * 1.02){ bs = s; best = d; } });
+    S.rot = best; $('rot').value = best; $('rotN').value = best; fit();
+  };
+  $('mirror').onclick = () => { S.mirror = !S.mirror; $('mirror').classList.toggle('on', S.mirror); render(); };
+  $('fitBtn').onclick = fit;
+  $('centerBtn').onclick = () => { center(); render(); };
+  $('scale').addEventListener('input', () => { S.scale = Math.max(0.01, Number($('scale').value) / 100 * fitScale(0)); render(); });
+  $('hmm').addEventListener('change', () => { const v = Number($('hmm').value); if(v > 0){ S.scale = v / bb.height; render(); } });
+  $('wmm').addEventListener('change', () => { const v = Number($('wmm').value); if(v > 0){ S.scale = v / bb.width; render(); } });
+  $('printBtn').onclick = printIt;
+  $('svgBtn').onclick = saveSvg;
+  window.addEventListener('resize', render);
+
+  async function loadFont(){ const f = font(); try{ await document.fonts.load(f.wt + ' 100px ' + f.fam, $('txt').value || 'A'); }catch(e){} }
+  (async function(){ paper(); await loadFont(); try{ await document.fonts.ready; }catch(e){} rebuild(false); })();
+  window.LBLetter = { state:S, fit, render };
+})();
+</script>
+</body>
+</html>

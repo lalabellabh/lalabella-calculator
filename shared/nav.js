@@ -146,7 +146,7 @@
     ['live-orders.html', '🎁', 'Live Orders'],
     ['calc-sales.html', '🧾', 'Calc Sales'],
     ['order-form.html', '🧾', 'Order Form'],
-    ['card-print.html', '💌', 'Card Print'],
+    ['card-print.html', '💌', 'Card Print'], ['letter-print.html', '🔠', 'Big Letter'],
     ['seeds-card.html', '🌱', 'Seeds of Success Card'],
     ['branch-config.html', '📍', 'Branch Config'],
     ['user-admin.html', '👥', 'User Management', 'admin'],

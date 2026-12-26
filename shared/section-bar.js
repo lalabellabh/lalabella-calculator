@@ -39,7 +39,7 @@
   var PRE = { chocolate: 'Choco ', flower: 'Flower ', item: 'Item ', cafe: '', orders: '' }, GEN = /^(Dashboard|Receiving|Stock Count|Barcode|Admin|Photos|Guide|Arrangements|Release|Purchase|Catalog|Transfer|Stock Approval)$/;
   function tag(sec) { return S[sec].map(function (x) { return GEN.test(x[2]) ? [x[0], x[1], PRE[sec] + x[2], x[3]] : x; }); }
   [].concat(tag('chocolate'), tag('flower'), tag('item'), tag('cafe'), [['live-orders.html', '🎁', 'Live Orders'], ['petty-cash.html', '💰', 'Petty Cash'], ['order-form.html', '📝', 'Order Form'],
-    ['card-print.html', '💌', 'Card Print'], ['schedule.html', '📆', 'Duty Schedule'], ['attendance.html', '🕒', 'Attendance'], ['notes.html', '🗒️', 'Notes'], ['profile.html', '👤', 'My Profile'],
+    ['card-print.html', '💌', 'Card Print'], ['letter-print.html', '🔠', 'Big Letter'], ['schedule.html', '📆', 'Duty Schedule'], ['attendance.html', '🕒', 'Attendance'], ['notes.html', '🗒️', 'Notes'], ['profile.html', '👤', 'My Profile'],
     ['calc-sales.html', '🧾', 'All Calc Sales']]).forEach(function (x) { if (!seen[x[0]] && vis(x)) { seen[x[0]] = 1; ALL.push(x); } });
   var KEY = 'lbShort:' + key, HKEY = 'lbShortHide:' + key;
   function byHref(h) { for (var i = 0; i < ALL.length; i++) if (ALL[i][0] === h) return ALL[i]; return null; }
