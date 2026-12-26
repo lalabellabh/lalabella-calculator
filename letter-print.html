@@ -45,6 +45,12 @@ input[type=range]{flex:1;min-width:120px;padding:0;border:0;accent-color:#a34f72
 #sheet{background:#fff;box-shadow:0 8px 24px #0002;touch-action:none;cursor:grab;max-width:100%;height:auto;display:block}
 #sheet.drag{cursor:grabbing}
 .bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:10px 0 0}
+.lvl{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:800;padding:6px 12px;border-radius:999px;border:1px solid}
+.lvl i{width:12px;height:12px;border-radius:50%;display:inline-block}
+.lvl.ok{color:#1f7a49;background:#e6f6ec;border-color:#9fd6b4}.lvl.ok i{background:#22c55e;box-shadow:0 0 8px #22c55e}
+.lvl.no{color:#b23a3a;background:#fdecec;border-color:#f0b1b1}.lvl.no i{background:#ef4444;box-shadow:0 0 8px #ef4444}
+#stageLvl{position:absolute;top:14px;left:14px;z-index:3}
+#stage.ok{box-shadow:inset 0 0 0 3px #22c55e}#stage.no{box-shadow:inset 0 0 0 3px #ef4444}
 .tiles{font-size:12px;color:#7c6670;text-align:center;margin-top:6px}
 </style>
 </head>
@@ -115,7 +121,7 @@ input[type=range]{flex:1;min-width:120px;padding:0;border:0;accent-color:#a34f72
       <label style="min-width:0;font-weight:400"><input type="checkbox" id="gridPrint" checked style="padding:0"> print it</label>
     </div>
 
-    <h3>Rotate</h3>
+    <h3>Rotate <span class="lvl ok" id="lvl" style="margin-left:6px;letter-spacing:0;text-transform:none"><i></i><span>Level</span></span></h3>
     <div class="row">
       <input type="range" id="rot" min="-180" max="180" step="1" value="0">
       <input type="number" id="rotN" class="num" value="0" min="-180" max="180" step="0.5"> °
@@ -145,6 +151,7 @@ input[type=range]{flex:1;min-width:120px;padding:0;border:0;accent-color:#a34f72
   </div>
 
   <div class="stagebox">
+    <div class="lvl ok" id="stageLvl"><i></i><span>Level</span></div>
     <div id="stage"><svg id="sheet" xmlns="http://www.w3.org/2000/svg"></svg></div>
     <div class="tiles" id="tiles"></div>
     <div class="bar">
@@ -236,8 +243,21 @@ input[type=range]{flex:1;min-width:120px;padding:0;border:0;accent-color:#a34f72
     $('scale').value = Math.round(S.scale * 100 / (fitScale(0) || 1)); $('scaleV').textContent = $('scale').value + '%';
     const t = tiles(); $('tiles').textContent = t.n === 1 ? 'Prints on 1 A4 sheet.' : `Prints on ${t.n} A4 sheets (${t.cols} across × ${t.rows} down) — tape them together on the grid lines; each sheet is labelled.`;
     $('lineRow').style.display = S.style === 'fill' ? 'none' : 'flex';
+    level();
   }
-  function setRot(d){ d = Math.max(-180, Math.min(180, Math.round(d * 2) / 2)); S.rot = d; $('rot').value = d; $('rotN').value = d; render(); }
+  // Dec 26 2026 (Bench: "green light pag pantay, red pag hindi habang nirorotate"): level = 0°, 90°, 180° or −90°.
+  // The slider also snaps to level when it comes within 2°.
+  function level(){
+    const r = ((S.rot % 90) + 90) % 90, ok = r < 0.01 || r > 89.99, off = Math.min(r, 90 - r);
+    const txt = ok ? 'Level ' + S.rot + '°' : 'Not level · ' + off.toFixed(1) + '° off';
+    ['lvl', 'stageLvl'].forEach(id => { const e = $(id); e.className = 'lvl ' + (ok ? 'ok' : 'no'); e.querySelector('span').textContent = txt; });
+    $('stage').className = ok ? 'ok' : 'no';
+  }
+  function setRot(d, snap){
+    d = Math.max(-180, Math.min(180, Math.round(d * 2) / 2));
+    if(snap){ for(const L of [-180, -90, 0, 90, 180]) if(Math.abs(d - L) <= 2){ d = L; break; } }
+    S.rot = d; $('rot').value = d; $('rotN').value = d; render();
+  }
   function center(){ S.x = W / 2; S.y = H / 2; }
   function fit(){ center(); S.scale = fitScale(S.rot); render(); }
   function rebuild(keep){ paper(); measure(); if(S.x == null || !keep){ fit(); } else render(); }
@@ -299,7 +319,7 @@ input[type=range]{flex:1;min-width:120px;padding:0;border:0;accent-color:#a34f72
   $('lineW').addEventListener('input', () => { $('lineWv').textContent = $('lineW').value + ' mm'; render(); });
   $('gridBtn').onclick = () => { S.grid = !S.grid; $('gridBtn').classList.toggle('on', S.grid); $('gridBtn').textContent = S.grid ? '▦ Grid on' : '▢ Grid off'; render(); };
   $('gridStep').addEventListener('change', render);
-  $('rot').addEventListener('input', () => setRot(Number($('rot').value)));
+  $('rot').addEventListener('input', () => setRot(Number($('rot').value), true));
   $('rotN').addEventListener('change', () => setRot(Number($('rotN').value) || 0));
   document.querySelectorAll('[data-rot]').forEach(b => b.onclick = () => { const d = Number(b.dataset.rot); setRot(d === 0 ? 0 : S.rot + d); });
   $('autoRot').onclick = () => {               // the angle (−45°…45°, and 90°) that lets the name be the biggest on this paper
