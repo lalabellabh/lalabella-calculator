@@ -70,14 +70,35 @@
       (hasSys ? '<label><input type="checkbox" data-k="sys"' + (get(key + ':sys', '0') === '1' ? ' checked' : '') + '> Show system qty <span style="color:#8c7c82;font-size:12px">(off = blind count)</span></label>' : '') +
       (hasPic ? '<label><input type="checkbox" data-k="pics"' + (get(key + ':pics', '0') === '1' ? ' checked' : '') + '> Show pictures</label>' : '') +
       '<label>Blank lines for extra items<input type="number" data-k="blank" min="0" max="30" value="' + esc(get(key + ':blank', '5')) + '"></label>' +
-      '<div class="row"><button data-k="x">Cancel</button><button class="go" data-k="go">🖨️ Print</button></div></div>';
+      '<div class="row"><button data-k="x">Cancel</button><button data-k="pdf">📄 Save PDF</button><button class="go" data-k="go">🖨️ Print</button></div></div>';
     document.body.appendChild(bg);
     var q = function (k) { return bg.querySelector('[data-k="' + k + '"]'); };
     bg.addEventListener('click', function (e) { if (e.target === bg || e.target === q('x')) bg.remove(); });
-    q('go').onclick = function () {
+    function opts() {
       var opt = { group: q('group') ? q('group').value : '', sort: q('sort').value, sys: !!(q('sys') && q('sys').checked), pics: !!(q('pics') && q('pics').checked), blank: Math.max(0, Math.min(30, Number(q('blank').value) || 0)) };
       put(key + ':sys', opt.sys ? '1' : '0'); put(key + ':pics', opt.pics ? '1' : '0'); put(key + ':blank', String(opt.blank));
-      printDoc(sheet({ title: o.title, branch: o.branch, extra: o.extra, rows: rows }, opt)); bg.remove();
+      return opt;
+    }
+    q('go').onclick = function () { printDoc(sheet({ title: o.title, branch: o.branch, extra: o.extra, rows: rows }, opts())); bg.remove(); };
+    // Dec 27 2026 (Bench: "itong print checklist pwede add PDF save"): the same sheet saved straight as a PDF file
+    q('pdf').onclick = function () {
+      var b = q('pdf'), html = sheet({ title: o.title, branch: o.branch, extra: o.extra, rows: rows }, opts());
+      var css = html.slice(html.indexOf('<style>') + 7, html.indexOf('</style>')).replace(/@page\{[^}]*\}/, '').replace(/@media screen\{body\{[^}]*\}\}/, '');
+      var body = html.slice(html.indexOf('<body>') + 6, html.lastIndexOf('</body>')).replace(/<script[\s\S]*?<\/script>/g, '');
+      var name = ('Lalabella-' + (o.title || 'checklist') + '-checklist-' + (o.branch || '') + '-' + new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10)).replace(/[^A-Za-z0-9_-]+/g, '-') + '.pdf';
+      b.disabled = true; b.textContent = '⏳ Making PDF…';
+      function go() {
+        var y0 = window.scrollY; window.scrollTo(0, 0);
+        window.html2pdf().set({ margin: [10, 8, 10, 8], filename: name, image: { type: 'jpeg', quality: 0.95 }, html2canvas: { scale: 2, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0, useCORS: true },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }, pagebreak: { mode: ['css', 'legacy'], avoid: 'tr' } })
+          .from('<div style="width:720px;background:#fff;color:#000;font-family:Arial,sans-serif"><style>' + css + '</style>' + body + '</div>', 'string').save()
+          .then(function () { window.scrollTo(0, y0); bg.remove(); })
+          .catch(function () { window.scrollTo(0, y0); b.disabled = false; b.textContent = '📄 Save PDF'; alert('Could not make the PDF. Use Print and choose "Save as PDF".'); });
+      }
+      if (window.html2pdf) return go();
+      var sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+      sc.onload = go; sc.onerror = function () { b.disabled = false; b.textContent = '📄 Save PDF'; alert('Could not load the PDF tool. Check the internet.'); };
+      document.head.appendChild(sc);
     };
   }
   window.LBChecklist = { open: open };
