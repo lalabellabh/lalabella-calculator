@@ -568,6 +568,7 @@ body::before{
     </div>
     <button id="backTools" title="Back to Flower Tools">← Flower Tools</button>
     <div class="group"><span class="label">CARD</span>
+      <span id="sizeWarn" style="display:none;font-size:11.5px;font-weight:800;color:#b23a3a;background:#fdecec;border:1px solid #f0b1b1;border-radius:999px;padding:3px 9px;margin-right:4px" title="Normal cards are BIG or SMALL">⚠ A4 page</span>
       <select id="size"><option value="big">BIG • 4.33 × 4.33 in</option><option value="small">SMALL • 2.95 × 2.95 in</option><option value="circle2in">CIRCLE • 2 × 2 in</option><option value="circle10">CIRCLE • 9.9 × 9.9 cm (4pcs/A4 sticker)</option><option value="a4">A4 • 210 × 297 mm</option><option value="custom">✏️ CUSTOM size…</option></select>
       <span id="customSize" style="display:none;align-items:center;gap:6px;"><input type="number" id="customW" min="20" max="297" step="0.5" value="100" style="width:78px;"> × <input type="number" id="customH" min="20" max="420" step="0.5" value="150" style="width:78px;"> <span style="font-size:12px;opacity:.7">mm (W × H)</span></span>
     </div>
@@ -904,6 +905,9 @@ function playAdd(){
 const card=document.getElementById('card');
 const textArea=document.getElementById('textArea');
 const size=document.getElementById('size');
+// Dec 27 2026: a red "⚠ A4 page" tag beside Card when A4 is picked (left from a big-name print), so it is not missed
+function sizeWarnPaint(){ const w = document.getElementById('sizeWarn'); if(w) w.style.display = size.value === 'a4' ? 'inline-block' : 'none'; }
+size.addEventListener('change', sizeWarnPaint); setTimeout(sizeWarnPaint, 800); setInterval(sizeWarnPaint, 2000);
 const cols=document.getElementById('cols');
 const font=document.getElementById('font');
 const fontSize=document.getElementById('fontSize');
@@ -1901,7 +1905,10 @@ textArea.addEventListener('paste',e=>{
  e.preventDefault();document.execCommand('insertText',false,e.clipboardData.getData('text/plain'));
 });
 
-document.getElementById('clear').onclick=()=>{playClick();try{ window.LBCardLog && LBCardLog.forget(); }catch(e){}textArea.innerHTML='';document.querySelectorAll('.image-item').forEach(x=>x.remove());textArea.focus()};
+document.getElementById('clear').onclick=()=>{playClick();try{ window.LBCardLog && LBCardLog.forget(); }catch(e){}textArea.innerHTML='';document.querySelectorAll('.image-item').forEach(x=>x.remove());
+  // Dec 27 2026 (Bench: "bakit lumiit"): a cleared card starts again on the normal BIG card, not on A4 / a sticker size left from before
+  if(size.value !== 'big' && size.value !== 'small'){ size.value = 'big'; size.dispatchEvent(new Event('change', { bubbles:true })); }
+  textArea.focus()};
 
 document.getElementById('removeSpaceBtn').addEventListener('click', () => {
   playClick();
@@ -2139,7 +2146,13 @@ function printCardExact(){
   // Fallback for browsers where afterprint is not fired after closing print.
   setTimeout(cleanup,15000);
 }
-document.getElementById('print').addEventListener('click', () => { printCardExact(); try{ window.LBCardLog && LBCardLog.log(); }catch(e){} });
+document.getElementById('print').addEventListener('click', ev => {
+  // Dec 27 2026: A4 is for big names / posters. A normal message on A4 prints small, so ask first.
+  if(size.value === 'a4' && !document.querySelector('.image-item') && (textArea.innerText || '').trim().length < 600 &&
+     !confirm('The card size is A4 (210 × 297 mm), so this message prints SMALL on a full page.\n\nOK = print on A4 anyway\nCancel = go back and choose BIG or SMALL card')){
+    size.focus(); return;
+  }
+  printCardExact(); try{ window.LBCardLog && LBCardLog.log(); }catch(e){} });
 document.getElementById('printContrast').addEventListener('input', function(){
   document.getElementById('printContrastValue').textContent = this.value + '%';
 });
