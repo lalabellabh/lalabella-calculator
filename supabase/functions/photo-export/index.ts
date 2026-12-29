@@ -3,6 +3,7 @@
 // of pictures that are already PUBLIC in our photo buckets. Admin login only. Nothing is written anywhere.
 // POST { token, paths: ["flower-photos/Rose-123.jpeg", "chocolate-photos/19.jpg", ...], width?: 260 }  (max 40 paths)
 // -> { success, photos: { "<path>": "<base64>" | null } }
+// Dec 29 2026: also driveIds: ["1AbC…"] (Item Inventory pictures kept on Google Drive) -> the small public Drive thumbnail.
 
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -38,9 +39,14 @@ Deno.serve(async (req) => {
     const p = await req.json();
     if (!(await isAdmin(p.token))) return json({ success: false, error: 'Admin login needed.' });
     const paths: string[] = (Array.isArray(p.paths) ? p.paths : []).slice(0, 40);
+    const drive: string[] = (Array.isArray(p.driveIds) ? p.driveIds : []).filter((x: unknown) => /^[A-Za-z0-9_-]{10,}$/.test(String(x))).slice(0, 40);
     const w = Math.max(80, Math.min(600, Number(p.width) || 260));
     const out: Record<string, string | null> = {};
     await Promise.all(paths.map(async (x) => { out[x] = await one(x, w); }));
+    await Promise.all(drive.map(async (id) => {
+      try { const r = await fetch(`https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w}`, { redirect: 'follow' });
+        const ct = r.headers.get('content-type') || ''; out['drive:' + id] = r.ok && ct.startsWith('image/') ? b64(await r.arrayBuffer()) : null; } catch { out['drive:' + id] = null; }
+    }));
     return json({ success: true, photos: out });
   } catch (e) {
     return json({ success: false, error: 'Server error: ' + String((e as Error).message || e).slice(0, 200) });
