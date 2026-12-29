@@ -1177,6 +1177,7 @@ body>.wrap{position:relative;z-index:1}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
         <input type="text" id="cntScan" placeholder="Scan or type item code, then Enter" autocomplete="off" style="flex:1;min-width:200px;">
         <button type="button" class="btn btn-outline" id="cntCamBtn" style="width:auto;margin:0;padding:10px 16px;">📷 Scan</button>
+        <button type="button" class="btn btn-outline" id="cntPhotoBtn" style="width:auto;margin:0;padding:10px 16px;" title="Take a picture of the item and the system finds the item that looks the same">🔎 Photo find</button>
       </div>
       <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-dim);margin:0 0 8px;"><input type="checkbox" id="cntOnlyLeft" style="width:auto;"> Show only items not counted yet</label>
       <div id="cntSummary" style="font-size:12.5px;color:var(--ink-dim);margin-bottom:6px;"></div>
@@ -2951,6 +2952,14 @@ header{animation:invFloat 5.5s ease-in-out infinite;}
       if(row){ row.classList.add('hit'); row.scrollIntoView({ block:'center' }); const inp = row.querySelector('input'); inp.focus(); inp.select(); setTimeout(() => row.classList.remove('hit'), 2500); }
       return true;
     }
+    // Dec 29 2026: photo match (shared/photo-match.js) jumps here by item name
+    window.cntJumpToName = function(name){
+      const it = rowsAll().find(x => x['Item Name'] === name); if(!it) return false;
+      document.getElementById('cntSearch').value = ''; document.getElementById('cntCat').value = ''; document.getElementById('cntOnlyLeft').checked = false; render();
+      const row = [...listEl.querySelectorAll('.cnt-row')].find(r => r.dataset.n === name);
+      if(row){ row.classList.add('hit'); row.scrollIntoView({ block:'center' }); const inp = row.querySelector('input'); inp.focus(); inp.select(); setTimeout(() => row.classList.remove('hit'), 2500); }
+      return true;
+    };
     document.getElementById('cntScan').addEventListener('keydown', e => {
       if(e.key !== 'Enter') return; e.preventDefault();
       if(!jumpTo(e.target.value)) alert('No item matches Item Code: ' + e.target.value); e.target.value = '';
@@ -3224,6 +3233,14 @@ header{animation:invFloat 5.5s ease-in-out infinite;}
 <script src="joyboy-bubble.js"></script>
 <script src="shared/print-checklist.js?v=3"></script>
 <script src="shared/inv-export.js?v=1"></script>
+<script src="shared/photo-match.js?v=1"></script>
+<script>
+document.getElementById('cntPhotoBtn').addEventListener('click', function(){
+  var seen = {}, items = (window.ITEMS || []).filter(function(it){ var n = it['Item Name']; if(!n || seen[n]) return false; seen[n] = 1; return true; })
+    .map(function(it){ return { name:it['Item Name'], code:it['Item Code'], group:it['Category'], unit:it['Unit'], system:it['Qty'], photo:it['Photo Link (Drive)'] || '' }; });
+  LBPhotoMatch.open({ items:items, onPick:function(it){ window.cntJumpToName && window.cntJumpToName(it.name); } });
+});
+</script>
 <script>
 // Dec 29 2026 (Bench): the inventory list with picture and code as PDF / Excel, straight from this page (current branch)
 (function(){
