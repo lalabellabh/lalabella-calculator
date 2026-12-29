@@ -1104,7 +1104,7 @@ body::after{
     document.getElementById('eUnit').value = entry.Unit || 'Bunch';
     document.getElementById('eStemsPerBunch').value = entry['Stems per Bunch'] || 1;
     document.getElementById('eQty').value = entry.Qty || '';
-    document.getElementById('eSupplierRate').value = entry.Rate || '';
+    document.getElementById('eSupplierRate').value = (entry.Rate ?? '');
     document.getElementById('eTaxPercent').value = entry['Tax %'] || 10;
     document.getElementById('eSupplier').value = entry.Supplier || '';
     document.getElementById('eInvoiceNo').value = entry['Invoice No'] || '';
@@ -1231,12 +1231,15 @@ body::after{
     const flowerName = document.getElementById('fFlowerName').value.trim();
     const origin = document.getElementById('fOrigin').value.trim();
     const qty = parseFloat(document.getElementById('fQty').value);
-    const supplierRate = parseFloat(document.getElementById('fSupplierRate').value);
+    const rateRaw = document.getElementById('fSupplierRate').value.trim();
+    const supplierRate = parseFloat(rateRaw);
 
-    if(!flowerName || !qty || !supplierRate){
-      alert('Please fill in Flower Name, Quantity, and Supplier Rate.');
+    // Dec 29 2026: 0.000 is allowed for a FREE flower (it still goes into stock; the company rate is not changed)
+    if(!flowerName || !qty || rateRaw === '' || isNaN(supplierRate) || supplierRate < 0){
+      alert('Please fill in Flower Name, Quantity, and Supplier Rate (type 0.000 for a free flower).');
       return;
     }
+    if(supplierRate === 0 && !confirm('Supplier Rate is 0.000 — is "' + flowerName + '" FREE from the supplier?\n\nIt will go into stock with no cost, and the company rate will not change.')) return;
 
     if(origin.toLowerCase() === 'legacy' || origin.toLowerCase() === 'unknown origin'){
       alert('"Legacy" is reserved for the initial stock baseline only and cannot be used for a new purchase. Please enter the actual Origin from the supplier invoice or box label.');

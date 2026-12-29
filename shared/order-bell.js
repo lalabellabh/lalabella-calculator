@@ -127,7 +127,7 @@
   function apprSave(n) { try { sessionStorage.setItem(APPR_KEY, String(n)); } catch (e) {} }
 
   // New order from Shopify: stays on screen and rings (loud, repeating) until someone taps it.
-  function showShopToast(rows, keep) {
+  function showShopToast(rows, keep, silent) {
     canShow(3, null);
     shopShown = keep ? rows.map(function (o) { return onum(o.order_no); }) : [];
     var bl = rows.every(function (o) { return o.source === 'bleems'; }), sh = rows.every(function (o) { return o.source !== 'bleems'; });
@@ -144,7 +144,7 @@
     var title = keep ? (rows.length === 1 ? src + ' order — not in a branch yet' : rows.length + ' ' + src + ' orders — not in a branch yet')
                      : (rows.length === 1 ? 'New ' + src + ' order!' : rows.length + ' new ' + src + ' orders!');
     toast.querySelector('.tt').innerHTML = '<b>' + title + '</b>' + one + more +
-      (keep ? '<div style="color:#8a7078;margin-top:3px">Rings again until it is placed in a branch. Tap = quiet for 3 min.</div>' +
+      (keep ? '<div style="color:#8a7078;margin-top:3px">Not in a branch yet. Tap to close.</div>' +
               '<button type="button" data-done style="margin-top:6px;border:0;border-radius:8px;padding:6px 10px;background:#2f7a4f;color:#fff;font-weight:700;font-size:12px;cursor:pointer">✓ Na-assign ko na</button>'
             : '<div style="color:#8a7078;margin-top:2px">Tap to stop the sound</div>');
     toast.classList.add('show');
@@ -154,7 +154,7 @@
     var no1 = bl ? '' : ' ' + noSay(rows[0].orderNo);
     toast.__say = keep ? (rows.length === 1 ? 'Reminder: ' + src + no1 + ' is not in a branch yet.' : rows.length + ' ' + src + ' orders are not in a branch yet.')
       : (rows.length === 1 ? 'New ' + src + ' order!' + no1 + '.' : rows.length + ' new ' + src + ' orders!');
-    ringLoop(toast.__say);
+    if (!silent) ringLoop(toast.__say);
   }
   // a customer started checkout, left a phone/email, and never finished: a quiet notice (no alarm sound), logged in shopify_checkouts
   var AB_SEEN = 'lbobAbSeen';
@@ -304,11 +304,12 @@
   function alarm(text) { try { sound(text || 'New order! Please check the orders.'); } catch (e) {} }
   var loopT = 0;
   function stopRing() { if (loopT) { clearInterval(loopT); loopT = 0; } try { if (voiceMode() && window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} }
-  function ringLoop(text) {
-    stopRing(); sound(text);
-    var n = 0, voice = voiceMode() && text;
-    loopT = setInterval(function () { if (++n >= (voice ? 6 : 12) || !toast.classList.contains('show')) { stopRing(); return; } sound(text); }, voice ? 15000 : 3000);
-  }
+  // Dec 29 2026 (Bench): "isang beses nalang mag alarm if may new order tapos kusa na mamatay para di maingay" -> one ring, no repeat
+  function ringLoop(text) { stopRing(); sound(text); }
+  // order numbers that already rang once (all tabs of this browser), so the same order never rings again
+  var RUNG = 'lbobRung';
+  function rung() { try { var a = JSON.parse(localStorage.getItem(RUNG) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  function markRung(nos) { var a = rung().concat(nos); try { localStorage.setItem(RUNG, JSON.stringify(a.filter(function (v, i) { return v && a.indexOf(v) === i; }).slice(-300))); } catch (e) {} }
   window.lbAlertTest = function () { try { if (voiceMode()) { if (!say('New order, for Moda Mall. Moda Mall, you have a new order.')) beep(); } else beep(); } catch (e) {} };
 
   // ---- new Shopify orders (webhook -> shopify-orders-fast): works even when the Tampermonkey script is off ----
@@ -352,8 +353,11 @@
     if (Date.now() < shopSnooze) return;
     var nos = pend.map(function (o) { return onum(o.order_no); }).join(',');
     var showing = toast.classList.contains('show') && shopShown.length;
-    if (showing && shopShown.join(',') === nos) { if (Date.now() - shopRangAt > 2 * 60000) { shopRangAt = Date.now(); ringLoop(toast.__say); } return; }
-    showShopToast(pend, true);
+    if (showing && shopShown.join(',') === nos) return;   // same orders already on screen: no more sound
+    var r = rung(), fresh = pend.map(function (o) { return onum(o.order_no); }).filter(function (n) { return r.indexOf(n) === -1; });
+    if (!fresh.length && !showing) return;               // already rang once and was closed: stay quiet (still in the 🔔 list)
+    showShopToast(pend, true, !fresh.length);
+    if (fresh.length) markRung(fresh);
   }
   function shopSeen() { try { var a = JSON.parse(localStorage.getItem(SHOP_SEEN) || 'null'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
   function pollShop() {

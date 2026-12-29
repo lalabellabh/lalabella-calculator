@@ -283,15 +283,18 @@ async function processFlowerItem(item: any, ctx: any) {
   if (!itemCode) itemCode = await generateItemCode(flowerName);
 
   let approvalStatus = 'Approved';
+  // Dec 29 2026 (Bench): a FREE flower (supplier rate 0.000) still goes into stock, but it must never change the company rate.
+  const isFree = supplierRate === 0;
   const compareRate = legacyRate !== null ? legacyRate : (existingRow ? Number(existingRow.rate) : null);
   // Needs approval only when the suggested rate really differs from the current standard (legacy/holland) rate.
   // Same rate (to 3 decimals) = nothing to approve.
-  if (compareRate !== null && !isNaN(compareRate) && compareRate !== 0 && Math.round(suggestedRate * 1000) !== Math.round(compareRate * 1000)) approvalStatus = 'Pending Approval';
+  if (!isFree && compareRate !== null && !isNaN(compareRate) && compareRate !== 0 && Math.round(suggestedRate * 1000) !== Math.round(compareRate * 1000)) approvalStatus = 'Pending Approval';
 
   let finalRate: number;
   if (existingRow) {
     finalRate = existingRow.rate;
-    await sbPatch('flower_item', `id=eq.${existingRow.id}`, { rate_status: approvalStatus, suggested_rate: suggestedRate, supplier_rate_used: supplierRate, last_updated_date: new Date().toISOString() });
+    await sbPatch('flower_item', `id=eq.${existingRow.id}`, isFree ? { last_updated_date: new Date().toISOString() }
+      : { rate_status: approvalStatus, suggested_rate: suggestedRate, supplier_rate_used: supplierRate, last_updated_date: new Date().toISOString() });
   } else {
     const startingRate = (legacyRate !== null && !isNaN(legacyRate)) ? legacyRate : suggestedRate;
     finalRate = startingRate;
